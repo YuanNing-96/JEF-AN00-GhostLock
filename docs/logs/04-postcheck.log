@@ -1,0 +1,10 @@
+﻿--- permissive test:
+MOUNT_OK
+--- dmesg anomalies:
+--- rc=0
+--- selinux avc denies (last 3):
+0
+--- magisk:
+31.1:MAGISK:R
+--- su id:
+uid=0(root) gid=0(root) groups=0(root),1000(system),2000(shell) context=u:r:toolbox:s0

@@ -1,0 +1,30 @@
+GNU GENERAL PUBLIC LICENSE
+Version 3, 29 June 2007
+
+This project is licensed under the GNU General Public License v3.0.
+
+Copyright (C) 2026 EBG-AN00 root toolkit contributors
+
+Because this repository redistributes binary components of Magisk
+(https://github.com/topjohnwu/Magisk), which is licensed under GPL-3.0,
+the whole repository is distributed under the same license.
+
+The exploit sources under lion-port/ are derived from IonStack-HW
+(Apache-2.0) and LIO-AL00-Proot (GPL-3.0); see NOTICE.
+
+The full text of the GNU General Public License v3.0 is available at:
+  https://www.gnu.org/licenses/gpl-3.0.txt
+
+----------------------------------------------------------------------
+SPDX-License-Identifier: GPL-3.0-only
+----------------------------------------------------------------------
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.

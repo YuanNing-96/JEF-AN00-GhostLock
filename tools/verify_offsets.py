@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""不依赖内核镜像的快速自检：target.h 与本仓库记录的偏移表逐项比对，
+再（可选）检查编译产物里是否真的带上了本机型的常量与标签。
+
+用法:
+    python verify_offsets.py                      # 只查 target.h
+    python verify_offsets.py --binary repro/bin/cve-2026-43499
+    python verify_offsets.py --clang <clang> --build-dir <lion-port>   # 预处理级检查
+
+权威校验（需要 BOOT.img）请用 derive_offsets.py。
+"""
+import argparse
+import os
+import re
+import struct
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_H = os.path.join(HERE, "..", "lion-port", "src", "targets", "OXF-AN00", "target.h")
+
+# 与本仓库 docs/偏移与校验.md 一致的期望值（来自 kallsyms + 镜像静态数据）
+EXPECTED = {
+    "ASHMEM_MISC_OFF": 0x3B02AB8,
+    "ASHMEM_MISC_FOPS_OFF": 0x3B02AC8,
+    "ASHMEM_FOPS_OFF": 0x2ED3410,
+    "ASHMEM_IOCTL_OFF": 0x110F7D4,
+    "ASHMEM_COMPAT_IOCTL_OFF": 0x1110390,
+    "ASHMEM_MMAP_OFF": 0x11103DC,
+    "ASHMEM_OPEN_OFF": 0x1110608,
+    "ASHMEM_RELEASE_OFF": 0x1110698,
+    "ASHMEM_SHOW_FDINFO_OFF": 0x1110804,
+    "CONFIGFS_READ_ITER_OFF": 0x5931CC,
+    "CONFIGFS_BIN_WRITE_ITER_OFF": 0x5940D0,
+    "COPY_SPLICE_READ_OFF": 0x0,
+    "NOOP_LLSEEK_OFF": 0x466CF0,
+    "INIT_TASK_OFF": 0x34947C0,
+    "ROOT_TASK_GROUP_OFF": 0x3C86780,
+    "INIT_CRED_OFF": 0x34A46A0,
+    "MEMSTART_ADDR_OFF": 0x2620378,
+    "MEM_SECTION_OFF": 0x3DFBC38,
+    "MAX_PFN_OFF": 0x3DFBAD0,
+    "MEMBLOCK_OFF": 0x38575E8,
+    "SECURITY_HOOK_HEADS_OFF": 0x26209F8,
+    "TASK_STRUCT_CACHEP_OFF": 0x3C839C8,
+    "CRED_JAR_SYM_OFF": 0x3C846D0,
+    "MM_CACHEP_OFF": 0x3C839C0,
+    "DATA_DUMP_LO": 0x3473000,
+    "DATA_DUMP_HI": 0x42F00F8,
+    "SLAB_CACHES_OFF": 0x3854670,
+    "CORE_PATTERN_OFF": 0x3862D88,
+    "RUNQUEUES_OFF": 0x3459A00,
+    "PER_CPU_OFFSET_OFF": 0x34835F0,
+    "CPU_POSSIBLE_MASK_OFF": 0x3482E08,
+    "PANIC_ON_WARN_OFF": 0x3482DE4,
+    "KMALLOC_CACHES_OFF": 0x26204D0,
+    "ANON_PIPE_BUF_OPS_OFF": 0x2E331C8,
+    "SELINUX_ENFORCING_OFF": 0x3E13AC8,
+    "SELINUX_STATE_OFF": 0x3E13AC8,
+    "SELINUX_AVC_OFF": 0x3E12280,
+    "AUDIT_INITIALIZED_OFF": 0x3DF6640,
+    "AUDIT_ENABLED_OFF": 0x3DF6644,
+    "ASHMEM_IOCTL_JT_OFF": 0x2428618,
+    "ASHMEM_COMPAT_IOCTL_JT_OFF": 0x242861C,
+    "ASHMEM_MMAP_JT_OFF": 0x24229C8,
+    "ASHMEM_OPEN_JT_OFF": 0x2428E90,
+    "ASHMEM_RELEASE_JT_OFF": 0x2428E94,
+    "ASHMEM_SHOW_FDINFO_JT_OFF": 0x24127D0,
+    "ASHMEM_LLSEEK_JT_OFF": 0x24117D0,
+    "CONFIGFS_READ_FILE_JT_OFF": 0x2420C40,
+    "CONFIGFS_WRITE_BIN_FILE_JT_OFF": 0x2420FC8,
+    "NOOP_LLSEEK_JT_OFF": 0x2411768,
+    "SLIDE_NFULNL_LOGGER_OFF": 0x34888D0,
+    "SLIDE_LOGGERS_0_1_OFF": 0x3488800,
+    "SLIDE_RANDOM_BOOT_ID_DATA_OFF": 0x3ACB880,
+    "SLIDE_SYSCTL_BOOTID_OFF": 0x3E39CDC,
+    "SLIDE_TRACEFS_WORKER_CALLER_OFF": 0x102EA0,
+    "HKIP_UID_ROOT_BITS_OFF": 0x42B0000,
+    "HKIP_GID_ROOT_BITS_OFF": 0x42B1000,
+    # 结构体偏移
+    "TS_TASKS_OFF": 0x538,
+    "TS_PID_OFF": 0x640,
+    "TS_TGID_OFF": 0x644,
+    "TS_REAL_CRED_OFF": 0x7F8,
+    "TS_CRED_OFF": 0x800,
+    "TS_COMM_OFF": 0x810,
+    "TS_PI_BLOCKED_ON_OFF": 0x900,
+    "CRED_UID_OFF": 0x00,
+    "CRED_CAP_INHERITABLE_OFF": 0x28,
+    "CRED_CAP_PERMITTED_OFF": 0x30,
+    "CRED_CAP_EFFECTIVE_OFF": 0x38,
+    "CRED_CAP_BSET_OFF": 0x40,
+    "CRED_CAP_AMBIENT_OFF": 0x48,
+    "CRED_SECURITY_OFF": 0x78,
+    "CRED_USER_NS_OFF": 0x88,
+    "SELINUX_POLICY_OFF": 0x50,
+    "AVC_SLOTS_OFF": 0x08,
+    "AVC_ACTIVE_NODES_OFF": 0x180C,
+    "CFG_PAGE_OFF": 16,
+    "CFG_NEEDS_READ_FILL_OFF": 64,
+    "CFG_BIN_BUFFER_OFF": 72,
+    "CFG_BIN_BUFFER_SIZE_OFF": 80,
+    "CFG_CB_MAX_SIZE_OFF": 84,
+    "FOPS_LLSEEK_OFF": 0x08,
+    "FOPS_READ_OFF": 0x10,
+    "FOPS_WRITE_OFF": 0x18,
+    "FOPS_IOCTL_OFF": 0x50,
+    "FOPS_COMPAT_IOCTL_OFF": 0x58,
+    "FOPS_MMAP_OFF": 0x60,
+    "FOPS_OPEN_OFF": 0x70,
+    "FOPS_RELEASE_OFF": 0x80,
+    "FOPS_SHOW_FDINFO_OFF": 0xE0,
+    "P0_PHYS_OFFSET": 0x0,
+    "P0_KERNEL_PHYS_LOAD": 0x80000,
+    "VMEMMAP_START": 0xFFFFFFFEFDE00000,
+    "KIMAGE_TEXT_BASE": 0xFFFFFFC010000000,
+}
+
+# 只在预处理产物里查的关键常量（能发现「选错 target」）
+PREPROCESS_MUST = ["0x03b02ac8", "0x03e13ac8", "0x03acb880", "0x034947c0",
+                   "0x042b0000", "0x03e39cdc"]
+PREPROCESS_MUST_NOT = ["0x03b03108", "0x03e13ae8", "0x02ed2bd0", "0x00593238",
+                       "0x001028e0", "0x001e2944"]
+
+
+def load_defs(path):
+    d = {}
+    for line in open(path, encoding="utf-8"):
+        m = re.match(
+            r"\s*#define\s+([A-Za-z_0-9]+)\s+(0x[0-9a-fA-F]+|[0-9]+)(?:ULL)?\s*"
+            r"(?:/\*.*\*/|//.*)?\s*$",
+            line,
+        )
+        if m:
+            d[m.group(1)] = int(m.group(2), 0)
+    return d
+
+
+def check_target_h(path):
+    defs = load_defs(path)
+    fails = []
+    for k, want in EXPECTED.items():
+        got = defs.get(k)
+        if got != want:
+            fails.append((k, got, want))
+    return fails
+
+
+def check_binary(path):
+    data = open(path, "rb").read()
+    fails = []
+    if data[:4] != b"\x7fELF" or data[4] != 2:
+        fails.append("不是 ELF64 文件")
+        return fails
+    if struct.unpack_from("<H", data, 18)[0] != 0xB7:
+        fails.append("不是 AArch64（e_machine != 0xB7）")
+    if b"oxf_an00_kirin990" not in data:
+        fails.append("缺少 BUILD_VARIANT_LABEL 字符串 oxf_an00_kirin990*")
+    print(f"  binary {os.path.basename(path)}: {len(data):,} bytes, "
+          f"exp64 blob {'present' if b'cve-exp64' in data or len(data) > 500000 else 'MISSING'}")
+    return fails
+
+
+def check_preprocess(clang, build_dir, target="OXF-AN00"):
+    src = os.path.join(build_dir, "src", "targets", target, "fops.c")
+    if not os.path.exists(src):
+        return [f"找不到 {src}"]
+    cmd = [clang, "--target=aarch64-linux-android26", "-E",
+           "-I" + os.path.join(build_dir, "src"),
+           "-I" + os.path.join(build_dir, "src", "targets", target), src]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True, errors="replace").stdout
+    except OSError as e:
+        return [f"clang 执行失败: {e}"]
+    fails = []
+    for v in PREPROCESS_MUST:
+        if v not in out:
+            fails.append(f"预处理产物里缺少 {v}")
+    for v in PREPROCESS_MUST_NOT:
+        if v in out:
+            fails.append(f"预处理产物里残留旧值 {v}")
+    print(f"  preprocess fops.c: must={len(PREPROCESS_MUST)} must_not={len(PREPROCESS_MUST_NOT)}")
+    return fails
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--target-h", default=DEFAULT_H)
+    ap.add_argument("--binary", action="append", default=[])
+    ap.add_argument("--clang", default=None)
+    ap.add_argument("--build-dir", default=None)
+    ap.add_argument("--target", default="OXF-AN00")
+    args = ap.parse_args()
+
+    print(f"== target.h: {os.path.relpath(args.target_h)}")
+    fails = check_target_h(args.target_h)
+    for k, got, want in fails:
+        print(f"  !! {k:32s} got {('-' if got is None else hex(got))} want {hex(want)}")
+    print(f"  {len(EXPECTED) - len(fails)}/{len(EXPECTED)} 项一致")
+
+    if args.clang and args.build_dir:
+        print("== 预处理检查")
+        for f in check_preprocess(args.clang, args.build_dir, args.target):
+            print("  !!", f)
+            fails.append((f, None, None))
+
+    for b in args.binary:
+        print(f"== binary: {b}")
+        for f in check_binary(b):
+            print("  !!", f)
+            fails.append((f, None, None))
+
+    print()
+    if fails:
+        print(f"FAILED: {len(fails)} 项")
+        return 1
+    print("OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
