@@ -1,6 +1,6 @@
 # OXF-AN00 GhostLock 适配包
 
-> **HONOR V30（OXF-AN00）· Kirin 990 5G · HarmonyOS 4.2.x · Linux 5.10.43 · aarch64**
+> **HONOR V30（OXF-AN00）· Kirin 990 4G · HarmonyOS 4.2.x · Linux 5.10.43 · aarch64**
 > 基于 [IonStack-EBG](https://github.com/WM-BT/IonStack-EBG)（EBG-AN00 实现）
 > 与 [oxf-an10-port](https://github.com/jacket98/oxf-an10-port)（移植方法论）做的 **CVE-2026-43499 / GhostLock 偏移移植**
 >
