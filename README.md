@@ -38,6 +38,7 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 | target 源码/构建 | ✅ NDK r30 实测编译通过，产出 AArch64 三件套 |
 | 目标常量落地 | ✅ 预处理级 + 二进制级自检通过（旧 EBG 常量已全部消失） |
 | **真机链路** | ✅ **已实测**（OXF-AN00 / 4.2.0.125）：`uid=0` + permissive + Magisk 31.1 一次成功 |
+| **单文件 `ghostlock`** | ✅ 冷启动实测：`adb shell /data/local/tmp/ghostlock` → root shell（22.99s，2/2 冷启动一次命中） |
 | 真机偏移对账 | ✅ `/proc/kallsyms` 25 符号 + 5 派生断言全部一致 |
 | Zygisk / LSPosed | ⚠️ 未测（设备上没有模块 zip；`/data/adb/modules` 为空） |
 
@@ -93,19 +94,21 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 .
 ├── apply_port.sh                 # 把 target 注入 IonStack-EBG 源码树
 ├── lion-port/
-│   ├── build_oxf_an00.sh         # NDK 构建（含 TLS 对齐修复 / strip）
+│   ├── build_oxf_an00.sh         # NDK 构建（含 TLS 对齐修复 / strip / ghostlock）
+│   ├── src/ghostlock/            # ★ 单文件入口（内嵌 .so + hu，行为等同手工命令）
 │   └── src/targets/OXF-AN00/     # ★ 完整 target：EBG 实现 + 本机偏移
 │       ├── target.h              #   53 项偏移 + 结构体偏移（每项都有出处注释）
 │       ├── offset.h              #   钉死 target 选择
 │       ├── fops.c slide.c ...    #   已按 target.h 宏化硬编码（见 docs/移植记录）
 │       └── exp64/                #   futex/PI 写原语
-├── repro/                        # 一键复现（脚本 + 预编译三件套在 bin/）
+├── repro/                        # 一键复现（脚本 + 预编译 4 件套在 bin/，含 ghostlock）
 ├── tools/
 │   ├── extract_kallsyms.py       # BOOT.img -> 内核 Image -> kallsyms 全表
 │   ├── derive_offsets.py         # kallsyms -> 偏移表，并与 target.h 对账
 │   ├── verify_offsets.py         # 无镜像自检：target.h / 预处理 / 二进制
 │   ├── dump_live_kallsyms.sh     # 设备端：导出 target 关心的符号地址
 │   ├── compare_live.py           # 真机 kallsyms ↔ target.h 逐项对账
+│   ├── check_ghostlock_blobs.py  # 校验 ghostlock 内嵌载荷与独立文件一致
 │   └── fix_tls.py                # PT_TLS.p_align -> 64（Bionic 硬性要求）
 ├── docs/
 │   ├── 实测记录.md                # ★ 2026-12-05 真机实测：结果 / 日志 / 对账
@@ -149,6 +152,25 @@ python tools/derive_offsets.py --symbols out/symbols.json --raw out/kernel.raw \
 ```
 
 ### 4.2 上机
+
+**方式 A：单文件（推荐）** —— 一个静态二进制，内嵌了已验证的 `.so` 与 `hu` 客户端：
+
+```bash
+adb push repro/bin/ghostlock /data/local/tmp/
+adb shell chmod 755 /data/local/tmp/ghostlock
+adb shell /data/local/tmp/ghostlock              # 提权 → 交互式 root shell
+adb shell /data/local/tmp/ghostlock -c id        # 提权 → 以 root 执行一条命令
+```
+
+它会做四件事：检测 root 中继是否已在 → 把内嵌载荷释放到
+`/data/local/tmp/.ghostlock/` → 以 shell 身份跑 `LD_PRELOAD=... /system/bin/true`
+（与手工流程逐字等价）→ 等中继就绪后 exec `hu`，参数原样透传。
+`--status` 只查中继、`--exploit-only` 只提权、`--no-exploit` 跳过提权。
+
+> Windows 下想要交互式 shell，用 `adb shell -t /data/local/tmp/ghostlock`
+> 强制分配 pty；不加 `-t` 时 `hu` 走逐行读 stdin 模式（也能用）。
+
+**方式 B：手工/脚本** —— 等价于上面第 3 步的那条长命令：
 
 ```bash
 cd repro
@@ -206,6 +228,7 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 | Magisk | `31.1:MAGISK:R`、`magiskd` 运行、`/data/adb/magisk` 就位 |
 | 稳定性 | 无 panic/oops（pstore 为空）、uptime 连续、无重启 |
 | **偏移表** | 真机 `/proc/kallsyms` **25 个符号 + 5 项派生断言全部一致** |
+| **单文件入口** | 冷启动 `ghostlock -c` → `uid=0(root)`；`-tt` 交互式 root shell；`--status` / `--exploit-only` 正常 |
 
 完整日志与对账输出：**[docs/实测记录.md](docs/实测记录.md)**、
 [`docs/logs/`](docs/logs/)。
@@ -243,7 +266,8 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 | 去硬编码 | `fops.c` | `-0x538`→`TS_TASKS_OFF`、`0x540/0x7f0`→`TS_WALK_*`、`0x818/0xD00`→`TS_BLIND_*`、`0x900`→`TS_PI_BLOCKED_ON_OFF`、`0x42b0000/0x42b1000`→`HKIP_*`、diag 的 boot_id/ashmem 字符串→`snprintf(KIMG_ADDR(...))` |
 | KASLR 锚点 | `slide.c` | `worker_thread 0x102910` / `rcu_gp_kthread 0x1e2974`（size 不变 0x960/0x1aa8） |
 | 构建 | `build_oxf_an00.sh` | `-Wl,--strip-all`（exp64 9MB→0.9MB）+ 先 `fix_tls` 再 `.incbin` |
-| 工具链 | `tools/*.py` | 可复现的偏移推导 + 三层自检 |
+| **单文件入口** | `src/ghostlock/` | `ghostlock`：静态二进制，内嵌 `.so` + `hu`；一条命令 → root shell（见 §4.2） |
+| 工具链 | `tools/*.py` | 可复现的偏移推导 + 三层自检 + 真机对账 |
 
 ---
 

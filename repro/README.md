@@ -1,5 +1,31 @@
 # repro/ — 一键复现（OXF-AN00）
 
+## 最快：单文件 ghostlock
+
+```bash
+adb push bin/ghostlock /data/local/tmp/
+adb shell chmod 755 /data/local/tmp/ghostlock
+adb shell /data/local/tmp/ghostlock -c id        # 提权并以 root 执行
+adb shell -t /data/local/tmp/ghostlock           # 提权并进交互式 root shell
+```
+
+`ghostlock` 是静态 AArch64 二进制，内嵌了 `cve-2026-43499` 的 `.so` 与 `hu`
+客户端；它执行的就是下面「没有 bash 的 Windows 环境」里那条手工命令，只是
+打包成了一个文件（`.so` / `hu` 会释放到 `/data/local/tmp/.ghostlock/`）。
+
+> **已实测**（2026-12-05，OXF-AN00 / 4.2.0.125）：重启后冷启动
+> 22.99 秒、`attempt=1/8` 一次成功；`-c` / `-tt` 交互 / `--status` /
+> `--exploit-only` 全部通过。记录见 `docs/实测记录.md` §8。
+
+| 参数 | 作用 |
+| --- | --- |
+| （无） | 提权后进 root shell（stdin 是 tty 时交互，否则逐行读） |
+| `-c 'cmd'` / `-f script` | 提权后以 root 执行一条命令 / 一个脚本 |
+| `--exploit-only` | 只提权，不起 shell |
+| `--no-exploit` | 中继已在时直接用，不重新打 |
+| `--status` | 只检查 root 中继是否在 |
+| `--help` / `--version` | — |
+
 ## 前置
 
 1. **adb 在 PATH**，或设环境变量 `REPRO_ADB=/path/to/adb`。
