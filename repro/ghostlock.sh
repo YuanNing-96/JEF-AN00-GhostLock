@@ -207,9 +207,7 @@ mode_magisk() {
   _zips="$*"
   ensure_root || exit 1
 
-  printf '设备5分钟内黑屏且电源键无反应为正常现象，\n'
-  printf '请耐心等待，不要强制关机或重启，一段时间后\n'
-  printf '短按电源键就会亮屏。\n'
+  printf '建议不要在手机上运行这个脚本\n'
 
   log "[*] 检查 Magisk payload"
   [ -f "$MAGISK_DIR/setup.sh" ] || die "缺少 $MAGISK_DIR/setup.sh（把 IonStack-EBG/repro/payload 推到该目录）"
@@ -259,6 +257,8 @@ mode_magisk() {
 # 内核、root 中继、Magisk 的 live 挂载、uptime 都不变。
 # 这样 Magisk 会把 modules_update 提升为 modules，并在 post-fs-data 阶段
 # 执行模块脚本（Zygisk Next 的 zygiskd、LSPosed 等），zygote 重启时注入生效。
+
+# 2026/12/12 测试，模块无法加载，功能暂时无法使用。
 soft_reboot() {
   ensure_root || exit 1
   _up0="$(read_up)"
@@ -359,8 +359,8 @@ menu() {
   while :; do
     printf '\n======== ghostlock.sh / OXF-AN00 ========\n'
     printf '  1) root shell\n'
-    printf '  2) Magisk 接管 root（如果 3 失败可以尝试重装 live）\n'
-    printf '  3) 软重启（加载模块）\n'
+    printf '  2) Magisk 接管 root\n'
+    printf '  3) 软重启（尝试加载模块，一般无效）\n'
     printf '  0) 状态\n'
     printf '  c) 环境自检\n'
     printf '  q) 退出\n'

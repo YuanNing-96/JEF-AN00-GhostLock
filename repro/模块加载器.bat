@@ -1,3 +1,6 @@
+echo 仅供参考，实际无法使用
+echo 仅供参考，实际无法使用
+
 @echo off
 chcp 65001 >nul 2>&1
 title Magisk 模块加载器  OXF-AN00
