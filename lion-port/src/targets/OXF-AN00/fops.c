@@ -2293,6 +2293,16 @@ int try_cfi_stage(void) {
       }
       pr_info("rootsvc: svc_sid=%u (shell=%u shell_exec=%u init_type=%u)\n",
               svc_sid, rs.shell, rs.shell_exec, rs.init_type);
+      /* 2026-12-12: 让 relay 的外壳域可选择。默认 u:r:init:s0（上游行为），
+       * 设 ROOTSVC_CTX=shell 则换成扫描到的 u:r:shell:s0 —— uid 仍是 0，
+       * 但看起来就是一条普通 root shell，避免被 Magisk live 安装的清理
+       * 逻辑当成常规 init 进程；实测 shell 域也能 insmod（EINVAL 而非 EACCES）。 */
+      const char *rctx = getenv("ROOTSVC_CTX");
+      if (rctx && strcmp(rctx, "shell") == 0) {
+        unsigned shell_sid = rs.shell ? rs.shell : (rs.shell_exec ? rs.shell_exec : 810u);
+        pr_info("rootsvc: ctx switch init(%u) -> shell(%u)\n", svc_sid, shell_sid);
+        svc_sid = shell_sid;
+      }
       /* The fabricated task_security_struct is referenced by cred->security.
        * Keep it in the persistent .bss scratch too: even if the worker is
        * SIGKILLed by init's adbd cgroup kill, this memory is never freed, so

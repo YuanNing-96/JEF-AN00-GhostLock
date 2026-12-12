@@ -101,7 +101,8 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 │       ├── offset.h              #   钉死 target 选择
 │       ├── fops.c slide.c ...    #   已按 target.h 宏化硬编码（见 docs/移植记录）
 │       └── exp64/                #   futex/PI 写原语
-├── repro/                        # 一键复现（脚本 + 预编译 4 件套在 bin/，含 ghostlock）
+├── repro/                        # 一键复现（4 模式脚本 + 预编译 4 件套在 bin/）
+│   └── ghostlock.sh              #   1 root shell / 2 Magisk / 3 KernelSU / 4 APatch
 ├── tools/
 │   ├── extract_kallsyms.py       # BOOT.img -> 内核 Image -> kallsyms 全表
 │   ├── derive_offsets.py         # kallsyms -> 偏移表，并与 target.h 对账
@@ -170,7 +171,28 @@ adb shell /data/local/tmp/ghostlock -c id        # 提权 → 以 root 执行一
 > Windows 下想要交互式 shell，用 `adb shell -t /data/local/tmp/ghostlock`
 > 强制分配 pty；不加 `-t` 时 `hu` 走逐行读 stdin 模式（也能用）。
 
-**方式 B：手工/脚本** —— 等价于上面第 3 步的那条长命令：
+**方式 B：四模式脚本** —— root shell / Magisk / KernelSU / APatch 一个入口：
+
+```bash
+adb push repro/ghostlock.sh /data/local/tmp/
+adb shell chmod 755 /data/local/tmp/ghostlock.sh
+adb shell sh /data/local/tmp/ghostlock.sh      # 交互菜单
+adb shell sh /data/local/tmp/ghostlock.sh 2    # 直接走 Magisk 接管
+```
+
+| 模式 | 功能 | 本机实测 |
+| --- | --- | --- |
+| 1 | root shell | ✅ |
+| 2 | Magisk 接管（live 安装 + 授权 shell） | ✅ `31.1:MAGISK:R`、`su -c id` |
+| 3 | KernelSU 接管（`ksud late-load`/`insmod`） | ⚠️ 需设备专用 `kernelsu.ko`；GKI 内置模块对本内核无效 |
+| 4 | APatch 接管（`apd late-load`/`insmod`） | ⚠️ 同上 |
+| 0 | 状态（relay / Magisk / KSU / APatch） | ✅ |
+
+> 脚本在提权前会自动等 `sys.boot_completed=1` 且 `uptime >= 120s`
+> （实测刚开机 ~25s 就触发会 panic 重启；`SKIP_WAIT=1` 可跳过）。
+> 手工直接跑 `ghostlock` 时也请注意这一点。
+
+**方式 C：手工/脚本** —— 等价于上面第 3 步的那条长命令：
 
 ```bash
 cd repro
@@ -229,6 +251,7 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 | 稳定性 | 无 panic/oops（pstore 为空）、uptime 连续、无重启 |
 | **偏移表** | 真机 `/proc/kallsyms` **25 个符号 + 5 项派生断言全部一致** |
 | **单文件入口** | 冷启动 `ghostlock -c` → `uid=0(root)`；`-tt` 交互式 root shell；`--status` / `--exploit-only` 正常 |
+| **四模式脚本** | `ghostlock.sh 2` → Magisk 31.1 + `su -c id`；`3/4` 会尝试并如实报告本内核缺模块（rc=3）；`0` 状态正常 |
 
 完整日志与对账输出：**[docs/实测记录.md](docs/实测记录.md)**、
 [`docs/logs/`](docs/logs/)。
@@ -244,13 +267,17 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 * `selinux_state` 的 avc@0x48 / policy@0x50 / permissive_map@0x238；
 * 构建产物 AArch64、带 `oxf_an00_kirin990_v5.10-43_4.2` 标签，旧 EBG 常量全部消失。
 
-### 6.3 仍未验证
+### 6.3 仍未验证 / 已知限制
 
 1. **Zygisk Next / LSPosed**：设备上没有模块 zip（`/data/adb/modules` 为空），
    装上后用 `su -c 'sh /data/local/tmp/magisk-adb/setup.sh up'` 触发 post-fs-data 再验证。
-2. **多轮成功率**：本次第一轮即中（上游统计单轮 30~50%）。要测就 `adb reboot`
-   后重跑那条 env 命令。
-3. **重启后**：Magisk 是 live 安装，重启后 `magiskd` 不在（文件保留），与上游一致。
+2. **KernelSU / APatch 接管**：本机（华为 vendor 5.10.43，无 GKI KMI）**无法**用
+   管理器内置的 `late-load` 模块接管；需要为本内核单独编译的 `kernelsu.ko` /
+   `kernelpatch.ko`（`repro/ghostlock.sh` 已留 `KSU_KO` / `KERNELPATCH_KO` 入口），
+   或 LIO 系的 `load_ko_lio` + `KSU_LOAD` 钩子。boot.img 因 bootloader 锁 + AVB 不可改。
+3. **多轮成功率**：目前 3 次冷启动都是第 1 轮命中，样本还小（上游统计单轮 30~50%）。
+4. **重启后**：Magisk 是 live 安装，重启后 `magiskd` 与中继都不在（文件保留），
+   重跑一次即可。
 
 > 原「来自 BOOT.img 头的 `P0_PHYS_OFFSET` / `P0_KERNEL_PHYS_LOAD`」担忧已被真机
 > 证伪：`pipe physrw done=1 root=1 kaslr=1`，说明物理布局参数正确。
@@ -267,6 +294,7 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 | KASLR 锚点 | `slide.c` | `worker_thread 0x102910` / `rcu_gp_kthread 0x1e2974`（size 不变 0x960/0x1aa8） |
 | 构建 | `build_oxf_an00.sh` | `-Wl,--strip-all`（exp64 9MB→0.9MB）+ 先 `fix_tls` 再 `.incbin` |
 | **单文件入口** | `src/ghostlock/` | `ghostlock`：静态二进制，内嵌 `.so` + `hu`；一条命令 → root shell（见 §4.2） |
+| **四模式脚本** | `repro/ghostlock.sh` | 1 root shell / 2 Magisk / 3 KernelSU / 4 APatch；3/4 内置设备专用 `.ko` 与 `KSU_LOAD` 钩子，并对 GKI-only 失败给出原因 |
 | 工具链 | `tools/*.py` | 可复现的偏移推导 + 三层自检 + 真机对账 |
 
 ---

@@ -133,6 +133,22 @@ static int extract(void) {
   return 0;
 }
 
+/* 中继的"新鲜度"：relay 把自己起来的时间写进 .relay_ts。
+ * 重装 Magisk（以及软重启）会停/起 zygote，中继所在的 adbd cgroup 被清理后
+ * 看似还在、其实已不可用；用一个短命令探测输出，比 socket 可连可靠得多。 */
+static int relay_fresh(void) {
+  int up = 0;
+  FILE *f = popen(HU_PATH " -c \"printf GL_%s_OK\" 2>/dev/null", "r");
+  if (f) {
+    char buf[128];
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    buf[n] = 0;
+    up = strstr(buf, "GL_OK") != NULL;
+    pclose(f);
+  }
+  return up;
+}
+
 static int run_exploit(void) {
   msg("ghostlock: 开始提权（约 10-40 秒，期间屏幕可能闪一下）...\n");
   pid_t pid = fork();
@@ -143,6 +159,16 @@ static int run_exploit(void) {
   if (pid == 0) {
     for (int i = 0; K_ENV[i][0]; i++) {
       setenv(K_ENV[i][0], K_ENV[i][1], 1);
+    }
+    /* 透传少量上游开关：KSU_LOAD=1 会在 rootsvc 的 permissive 窗口里调用
+     * /data/local/tmp/load_ko_lio 加载设备专用的 kernelsu.ko（见 mode 3）；
+     * EXPLOIT_ATTEMPTS / SLIDE_BASE 允许外部微调。 */
+    const char *pass[] = {"KSU_LOAD", "EXPLOIT_ATTEMPTS", "SLIDE_BASE", NULL};
+    for (int i = 0; pass[i]; i++) {
+      const char *v = getenv(pass[i]);
+      if (v && *v) {
+        setenv(pass[i], v, 1);
+      }
     }
     setenv("LD_PRELOAD", SO_PATH, 1);
     char *argv[] = {(char *)"/system/bin/true", NULL};
@@ -167,12 +193,12 @@ static int run_exploit(void) {
 
 static int wait_relay(int seconds) {
   for (int i = 0; i < seconds * 10; i++) {
-    if (relay_up()) {
+    if (relay_fresh()) {
       return 0;
     }
     usleep(100000);
   }
-  return relay_up() ? 0 : -1;
+  return relay_fresh() ? 0 : -1;
 }
 
 static void usage(FILE *f) {
@@ -228,13 +254,13 @@ int main(int argc, char **argv) {
   }
 
   if (status_only) {
-    int up = relay_up();
+    int up = relay_fresh();
     printf("root relay: %s\n", up ? "UP (@wlz_hu_v3)" : "DOWN");
     return up ? 0 : 1;
   }
 
-  if (getuid() == 0 && !relay_up()) {
-    msg("ghostlock: 当前已是 uid=0 但没有中继；本 exploit 需要以 shell(2000) "
+  if (getuid() == 0 && !relay_fresh()) {
+    msg("ghostlock: 当前已是 uid=0 但没有可用中继；本 exploit 需要以 shell(2000) "
         "身份运行，继续可能失败\n");
   }
 
@@ -244,10 +270,15 @@ int main(int argc, char **argv) {
     return 1;
   }
 
-  int up = relay_up();
+  int up = relay_fresh();
   if (up) {
     msg("ghostlock: 本 boot 的 root 中继已在，跳过提权\n");
   } else if (!no_exploit) {
+    if (relay_up()) {
+      /* socket 还在但命令不通：多半是软重启 / 重装 Magisk 之后中继已被清理
+       * （stale listener）。重新跑一遍 exploit 会顶掉它。 */
+      msg("ghostlock: 发现失效的旧中继（socket 在但无响应），重新提权接管\n");
+    }
     int rc = run_exploit();
     if (rc != 0) {
       msg("\nghostlock: 提权失败（exit=%d）\n", rc);

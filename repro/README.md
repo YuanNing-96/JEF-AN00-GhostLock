@@ -1,5 +1,40 @@
 # repro/ — 一键复现（OXF-AN00）
 
+## 四模式脚本 ghostlock.sh
+
+```bash
+adb push ghostlock.sh /data/local/tmp/
+adb shell chmod 755 /data/local/tmp/ghostlock.sh
+adb shell sh /data/local/tmp/ghostlock.sh          # 交互菜单
+adb shell sh /data/local/tmp/ghostlock.sh 2        # 直接 Magisk 接管
+```
+
+| 模式 | 命令 | 状态（本机实测） |
+| --- | --- | --- |
+| 1 root shell | `sh ghostlock.sh 1` | ✅ 进 root shell |
+| 2 Magisk 接管 | `sh ghostlock.sh 2` | ✅ `31.1:MAGISK:R` + `su -c id` |
+| 3 KernelSU 接管 | `sh ghostlock.sh 3` | ⚠️ 尝试后如实报“本内核无 kernelsu 模块”（需设备专用 .ko） |
+| 4 APatch 接管 | `sh ghostlock.sh 4` | ⚠️ 同上（需设备专用 kernelpatch.ko） |
+| 0 状态 | `sh ghostlock.sh 0` | ✅ relay / Magisk / KSU / APatch 一览 |
+
+模式 3/4 的真实情况：KernelSU 3.3.1 与 APatch 11289 的 `late-load` 都只带
+**GKI KMI** 的内核模块（`android12-5.10_kernelsu.ko` / `_kernelpatch.ko`），
+本机是华为 vendor `5.10.43`，没有 GKI KMI → 命令静默返回 0 但模块不会加载。
+脚本会检测 `/proc/modules`，把真实结果和两条可行路径（自备 `.ko` / LIO 的
+`load_ko_lio` + `KSU_LOAD` 钩子）打印出来，不会假装成功。
+
+> **重启后请等约 2 分钟再跑**：脚本会自己等 `boot_completed=1` 且
+> `uptime >= 120s`（实测刚开机 ~25s 就触发会 panic 重启）。`SKIP_WAIT=1` 可跳过。
+> 手工直接跑 `ghostlock` 时没有这个保护。
+
+可选环境变量：
+
+```bash
+KSU_KO=/path/kernelsu.ko          # 本内核专用模块 → ksud insmod
+KERNELPATCH_KO=/path/kernelpatch.ko
+FIX_POLICY=1                      # 加载前重载 SELinux policy（默认关）
+```
+
 ## 最快：单文件 ghostlock
 
 ```bash

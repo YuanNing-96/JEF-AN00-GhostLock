@@ -6,6 +6,7 @@
 #include "common.h"
 #include <poll.h>
 #include <dirent.h>
+#include <time.h>
 #include <sys/ioctl.h>
 #include <sys/un.h>
 #include <grp.h>
@@ -205,6 +206,13 @@ int hu_sock_init(void) {
    * cleanly supersedes a previous relay instead of failing with EADDRINUSE. */
   int one = 1;
   setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  /* SO_REUSEPORT 是 unix socket 的「接管」开关：没有它，对已绑定的名字再 bind
+   * 会返回 EADDRINUSE（本机 2026-12-12 实测：第二次运行 exploit 后中继没绑上，
+   * relay_up() 一直 DOWN，于是每次都重新打一遍 exploit）。加上它之后，
+   * 重跑 exploit 会直接顶掉旧的监听者。 */
+#ifdef SO_REUSEPORT
+  setsockopt(s, SOL_SOCKET, SO_REUSEPORT, &one, sizeof(one));
+#endif
   int flags = fcntl(s, F_GETFL, 0);
   if (flags >= 0) {
     fcntl(s, F_SETFL, flags | O_NONBLOCK);
@@ -224,6 +232,18 @@ int hu_sock_init(void) {
   if (listen(s, 8) < 0) {
     close(s);
     return -1;
+  }
+  /* 标记"守护进程活着的最后时刻"：软重启 / 重装 Magisk 时用来判断
+   * 旧中继是否还能用（见 ghostlock.sh 的 relay 新鲜度检查）。 */
+  {
+    char tb[32];
+    int n = snprintf(tb, sizeof(tb), "%ld", (long)time(NULL));
+    int f = open("/data/local/tmp/.ghostlock/.relay_ts", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    if (n > 0 && f >= 0) {
+      ssize_t w = write(f, tb, (size_t)n);
+      (void)w;
+      close(f);
+    }
   }
   return s;
 }
