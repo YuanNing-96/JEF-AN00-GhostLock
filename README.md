@@ -11,6 +11,8 @@
 
 # 你想要的快速提取方式：
 
+先拉取本仓库，再在仓库根目录下打开终端
+
 ```bash
 adb shell "mkdir -p /data/local/tmp/magisk-adb/assets"
 adb push "repro\magisk-payload\arm64-v8a\" "/data/local/tmp/magisk-adb/"
