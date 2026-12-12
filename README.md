@@ -4,12 +4,29 @@
 > 基于 [IonStack-EBG](https://github.com/WM-BT/IonStack-EBG)（EBG-AN00 实现）
 > 与 [oxf-an10-port](https://github.com/jacket98/oxf-an10-port)（移植方法论）做的 **CVE-2026-43499 / GhostLock 偏移移植**
 >
-> 目标：一键 uid=0 + SELinux 真 permissive + Magisk live 安装 + Zygisk Next + LSPosed，
+> 目标：一键 uid=0 + SELinux 真 permissive + Magisk live 安装，
 > 全部只用普通 `adb shell`，不需要解锁 bootloader、不需要 `adb root`。
 
 ---
 
-## 0. 一句话结论
+# 你想要的快速提取方式：
+
+```bash
+adb shell "mkdir -p /data/local/tmp/magisk-adb/assets"
+adb push "repro\magisk-payload\arm64-v8a\" "/data/local/tmp/magisk-adb/"
+adb shell "mv /data/local/tmp/magisk-adb/arm64-v8a/* /data/local/tmp/magisk-adb/"
+adb push "repro\magisk-payload\assets" "/data/local/tmp/magisk-adb/"
+adb push "repro\payload\magisk-43499-device.sh" "/data/local/tmp/magisk-adb/setup.sh"
+adb shell "chmod -R 755 /data/local/tmp/magisk-adb"
+adb push "repro\bin\ghostlock" "/data/local/tmp/ghostlock"
+adb push "repro\ghostlock.sh" "/data/local/tmp/ghostlock.sh"
+adb shell "chmod 755 /data/local/tmp/ghostlock /data/local/tmp/ghostlock.sh; ls -l /data/local/tmp/ | head -12"
+adb shell sh /data/local/tmp/ghostlock.sh          # 交互菜单
+adb shell sh /data/local/tmp/ghostlock.sh 2        # 直接 Magisk 接管
+```
+
+
+## 0. 大量尝试下的结论
 
 **能做，而且偏移不是猜的。**
 
@@ -40,7 +57,7 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 | **真机链路** | ✅ **已实测**（OXF-AN00 / 4.2.0.125）：`uid=0` + permissive + Magisk 31.1 一次成功 |
 | **单文件 `ghostlock`** | ✅ 冷启动实测：`adb shell /data/local/tmp/ghostlock` → root shell（22.99s，2/2 冷启动一次命中） |
 | 真机偏移对账 | ✅ `/proc/kallsyms` 25 符号 + 5 派生断言全部一致 |
-| Zygisk / LSPosed | ⚠️ 未测（设备上没有模块 zip；`/data/adb/modules` 为空） |
+| Zygisk / LSPosed | ⚠️ 暂时失败 |
 
 真机细节、完整日志与对账输出见 **[docs/实测记录.md](docs/实测记录.md)**。
 
@@ -51,11 +68,11 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 | 项 | 值 |
 | --- | --- |
 | 机型 | HONOR V30（**OXF-AN00**，`HWOXF`），6.57" — 与 OXF-AN10（V30 Pro）同代 |
-| SoC | Kirin 990 5G（arm64，39-bit VA / 4K page） |
+| SoC | Kirin 990 4G（arm64，39-bit VA / 4K page） |
 | 内核 | **Linux 5.10.43** aarch64（`_text = 0xffffffc010000000`） |
 | 系统 | HarmonyOS 4.2.x（`104.0.0.xxxC00`，user build） |
 | BOOT.img | 30 MB；`ANDROID!` v2 头，page=0x800，**kernel_addr=0x80000**，gzip 内核 |
-| 需要 | 已解锁屏幕、已开 USB 调试、USB 连接方式选「传输文件」 |
+| 需要 | 开 USB 调试、USB 连接方式选「传输文件」 |
 | 不需要 | root、解锁 bootloader、TWRP、`adb root` |
 
 ---
@@ -81,7 +98,7 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 | `worker_thread` / `rcu_gp_kthread` | **0x102910 / 0x1e2974** | 0x1028e0 / 0x1e2944 | 0x102a10 / 0x1e0840 |
 | `P0_PHYS_OFFSET` / `P0_KERNEL_PHYS_LOAD` | **0x0 / 0x80000** | 0x40000000 / 0x40000000 | 0x0 / 0x80000 |
 
-**⚠ 最容易踩的坑**：`ashmem_misc` 在三个 build 里都在 `0x3b02ab8`，但
+**最容易踩的坑**：`ashmem_misc` 在三个 build 里都在 `0x3b02ab8`，但
 `&ashmem_misc.fops` 必须是 `+0x10`。EBG 的 `target.h` 写的是 `0x3b03108`
 （那是 EBG 自己 build 里 `ashmem_misc` 的位置），直接抄过来会**野写 0x640 字节**。
 本包用镜像数据证实了 `ashmem_misc+0x10 -> ashmem_fops`，所以取 `0x3b02ac8`。
@@ -102,7 +119,11 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 │       ├── fops.c slide.c ...    #   已按 target.h 宏化硬编码（见 docs/移植记录）
 │       └── exp64/                #   futex/PI 写原语
 ├── repro/                        # 一键复现（4 模式脚本 + 预编译 4 件套在 bin/）
-│   └── ghostlock.sh              #   1 root shell / 2 Magisk / 3 KernelSU / 4 APatch
+│   └── ghostlock.sh              #   1 root shell / 2 Magisk 等其它功能
+|   └── 其它文件
+|   └── bin/
+│       ├── ghostlock             # 快速提权二进制文件
+│       └── 
 ├── tools/
 │   ├── extract_kallsyms.py       # BOOT.img -> 内核 Image -> kallsyms 全表
 │   ├── derive_offsets.py         # kallsyms -> 偏移表，并与 target.h 对账
@@ -112,13 +133,13 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 │   ├── check_ghostlock_blobs.py  # 校验 ghostlock 内嵌载荷与独立文件一致
 │   └── fix_tls.py                # PT_TLS.p_align -> 64（Bionic 硬性要求）
 ├── docs/
-│   ├── 实测记录.md                # ★ 2026-12-05 真机实测：结果 / 日志 / 对账
+│   ├── 实测记录.md                # 2026-12-05 真机实测：结果 / 日志 / 对账
 │   ├── logs/                     #   实测原始日志（exploit / magisk / kallsyms / 对比）
 │   ├── 偏移与校验.md              # 53 项偏移全表 + 每项的取证方式
 │   ├── 移植记录.md                # 从 BOOT.img 到可编译 target、再到真机验证
 │   ├── 兼容性.md                  # 机型矩阵 + 自己移植的四步
 │   └── 踩坑记录.md                # 13 个坑（含 EBG 偏移表里的两个陷阱）
-└── LICENSE / NOTICE
+└── LICENSE / NOTICE              # 同步上游
 ```
 
 ---
@@ -269,8 +290,7 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 
 ### 6.3 仍未验证 / 已知限制
 
-1. **Zygisk Next / LSPosed**：设备上没有模块 zip（`/data/adb/modules` 为空），
-   装上后用 `su -c 'sh /data/local/tmp/magisk-adb/setup.sh up'` 触发 post-fs-data 再验证。
+1. **Zygisk Next / LSPosed**：暂时没有尝试，如果需要，   装上后用 `su -c 'sh /data/local/tmp/magisk-adb/setup.sh up'` 触发 post-fs-data 再验证。
 2. **KernelSU / APatch 接管**：本机（华为 vendor 5.10.43，无 GKI KMI）**无法**用
    管理器内置的 `late-load` 模块接管；需要为本内核单独编译的 `kernelsu.ko` /
    `kernelpatch.ko`（`repro/ghostlock.sh` 已留 `KSU_KO` / `KERNELPATCH_KO` 入口），
