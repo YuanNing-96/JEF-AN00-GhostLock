@@ -1,6 +1,6 @@
 # OXF-AN00 GhostLock 适配包
 
-[WM-BT/IonStack-EBG](https://github.com/WM-BT/IonStack-EBG)
+[WM-BT/IonStack-EBG](https://github.com/WM-BT/IonStack-EBG)  
 [jacket98/oxf-an10-port](https://github.com/jacket98/oxf-an10-port)
 
 > **HONOR V30（OXF-AN00）· Kirin 990 4G · HarmonyOS 4.2.x · Linux 5.10.43 · aarch64**
