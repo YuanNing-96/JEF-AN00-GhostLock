@@ -1,6 +1,0 @@
-id=gl-testmodule
-name=GhostLock 模块加载测试模块
-version=v1
-versionCode=1
-author=ghostlock-port
-description=验证「软重启 -> Magisk post-fs-data -> 模块脚本」链路：在 /data/local/tmp/gl-testmodule/ 写 post-fs-data.log 与 service.log。
