@@ -1,6 +1,6 @@
 # OXF-AN00 GhostLock 适配包
 
-> **HONOR V30（OXF-AN00）· Kirin 990 5G · HarmonyOS 4.2.x · Linux 5.10.43 · aarch64**
+> **HONOR V30（OXF-AN00）· Kirin 990 4G · HarmonyOS 4.2.x · Linux 5.10.43 · aarch64**
 > 基于 [IonStack-EBG](https://github.com/WM-BT/IonStack-EBG)（EBG-AN00 实现）
 > 与 [oxf-an10-port](https://github.com/jacket98/oxf-an10-port)（移植方法论）做的 **CVE-2026-43499 / GhostLock 偏移移植**
 >
@@ -11,19 +11,9 @@
 
 # 你想要的快速提取方式：
 
-```bash
-adb shell "mkdir -p /data/local/tmp/magisk-adb/assets"
-adb push repro/magisk-payload/arm64-v8a/. /data/local/tmp/magisk-adb/
-adb shell "mv /data/local/tmp/magisk-adb/arm64-v8a/* /data/local/tmp/magisk-adb/; rmdir /data/local/tmp/magisk-adb/arm64-v8a 2>/dev/null"
-adb push repro/magisk-payload/assets/. /data/local/tmp/magisk-adb/assets/
-adb push repro/payload/magisk-43499-device.sh /data/local/tmp/magisk-adb/setup.sh
-adb shell "chmod -R 755 /data/local/tmp/magisk-adb"
-adb push repro/bin/ghostlock /data/local/tmp/ghostlock
-adb push repro/ghostlock.sh /data/local/tmp/ghostlock.sh
-adb shell "chmod 755 /data/local/tmp/ghostlock /data/local/tmp/ghostlock.sh; ls -l /data/local/tmp/ | head -12"
-adb shell sh /data/local/tmp/ghostlock.sh          # 交互菜单
-adb shell sh /data/local/tmp/ghostlock.sh 2        # 直接 Magisk 接管
-```
+1. 下载仓库源码，打开repro/ghostlock.bat 
+
+2. 按照你的想法填入功能序号即可
 
 
 ## 0. 大量尝试下的结论
@@ -58,7 +48,7 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 | **真机链路** | ✅ **已实测**（OXF-AN00 / 4.2.0.125）：`uid=0` + permissive + Magisk 31.1 一次成功 |
 | **单文件 `ghostlock`** | ✅ 冷启动实测：`adb shell /data/local/tmp/ghostlock` → root shell（22.99s，2/2 冷启动一次命中） |
 | 真机偏移对账 | ✅ `/proc/kallsyms` 25 符号 + 5 派生断言全部一致 |
-| Zygisk / LSPosed | ⚠️ 未验证通过（见 §6.3） |
+| Zygisk / LSPosed | ~~⚠️ 未验证通过（见 §6.3）~~✅ 已可以使用 |
 
 真机细节、完整日志与对账输出见 **[docs/实测记录.md](docs/实测记录.md)**。
 
@@ -69,7 +59,7 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 | 项 | 值 |
 | --- | --- |
 | 机型 | HONOR V30（**OXF-AN00**，`HWOXF`），6.57" — 与 OXF-AN10（V30 Pro）同代 |
-| SoC | Kirin 990 5G（arm64，39-bit VA / 4K page） |
+| SoC | Kirin 990 4G（arm64，39-bit VA / 4K page） |
 | 内核 | **Linux 5.10.43** aarch64（`_text = 0xffffffc010000000`） |
 | 系统 | HarmonyOS 4.2.x（`104.0.0.xxxC00`，user build） |
 | BOOT.img | 30 MB；`ANDROID!` v2 头，page=0x800，**kernel_addr=0x80000**，gzip 内核 |
@@ -312,7 +302,8 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 
 ### 6.3 仍未验证 / 已知限制
 
-1. **Zygisk Next / LSPosed**：尚未验证通过（未确认注入成功）。如需尝试，装上后用 `su -c 'sh /data/local/tmp/magisk-adb/setup.sh up'` 触发 post-fs-data 再检查 `grep -ci zygisk /proc/$(pidof zygote64)/maps`。
+1. ~~Zygisk Next / LSPosed：尚未验证通过（未确认注入成功）。如需尝试，装上后用 `su -c 'sh /data/local/tmp/magisk-adb/setup.sh up'` 触发 post-fs-data 再检查 `grep -ci zygisk /proc/$(pidof zygote64)/maps`。~~
+最新进展：Zygisk Next / LSPosed 目前均可使用，可以使用 Magisk 自带的 Zygisk
 2. **KernelSU / APatch 接管**：本机（华为 vendor 5.10.43，无 GKI KMI）**无法**用
    管理器内置的 `late-load` 模块接管（取证见 `docs/实测记录.md` §9.4）；
    `ghostlock.sh` 已移除对应模式，exploit 侧仍保留 `KSU_LOAD=1` 的
