@@ -157,18 +157,64 @@ def check_binary(path):
         fails.append("不是 AArch64（e_machine != 0xB7）")
     if b"oxf_an00_kirin990" not in data:
         fails.append("缺少 BUILD_VARIANT_LABEL 字符串 oxf_an00_kirin990*")
+    has_exp64 = b"\x7fELF" in data[4:]
+    if not has_exp64:
+        fails.append("未找到内嵌的 exp64 ELF 载荷")
+    if b"cve_miscfops_poison" not in data:
+        fails.append("缺少毒化标记逻辑（疑似旧构建或未链接 preload）")
     print(f"  binary {os.path.basename(path)}: {len(data):,} bytes, "
-          f"exp64 blob {'present' if b'cve-exp64' in data or len(data) > 500000 else 'MISSING'}")
+          f"embedded exp64 ELF {'present' if has_exp64 else 'MISSING'}")
     return fails
+
+
+def find_clang(build_dir):
+    cands = []
+    for env in ("ANDROID_NDK_HOME", "NDK"):
+        ndk = os.environ.get(env)
+        if ndk:
+            cands.append(os.path.join(ndk, "toolchains", "llvm", "prebuilt"))
+    for base in (os.path.expanduser("~/Android/Sdk/ndk"),
+                 os.path.expanduser("~/AppData/Local/Android/Sdk/ndk")):
+        if os.path.isdir(base):
+            cands.extend(os.path.join(base, d, "toolchains", "llvm", "prebuilt")
+                         for d in os.listdir(base))
+    for top in cands:
+        if not os.path.isdir(top):
+            continue
+        for host in os.listdir(top):
+            d = os.path.join(top, host, "bin")
+            for name in ("aarch64-linux-android26-clang",
+                         "aarch64-linux-android26-clang.cmd"):
+                p = os.path.join(d, name)
+                if os.path.isfile(p):
+                    return p
+    return None
 
 
 def check_preprocess(clang, build_dir, target="OXF-AN00"):
     src = os.path.join(build_dir, "src", "targets", target, "fops.c")
     if not os.path.exists(src):
         return [f"找不到 {src}"]
-    cmd = [clang, "--target=aarch64-linux-android26", "-E",
-           "-I" + os.path.join(build_dir, "src"),
-           "-I" + os.path.join(build_dir, "src", "targets", target), src]
+    clang_args = ["--target=aarch64-linux-android26", "-E",
+                  "-I" + os.path.join(build_dir, "src"),
+                  "-I" + os.path.join(build_dir, "src", "targets", target), src]
+    cmd = [clang] + clang_args
+    if os.name == "nt":
+        low = clang.lower()
+        if low.endswith((".cmd", ".bat")):
+            cmd = ["cmd.exe", "/c"] + cmd
+        else:
+            try:
+                with open(clang, "rb") as fh:
+                    head = fh.read(64)
+            except OSError:
+                head = b""
+            if head.startswith(b"#!"):
+                bin_dir = os.path.dirname(clang)
+                exe = os.path.join(bin_dir, "clang.exe")
+                sysroot = os.path.join(os.path.dirname(bin_dir), "sysroot")
+                if os.path.isfile(exe):
+                    cmd = [exe, "--sysroot=" + sysroot] + clang_args
     try:
         out = subprocess.run(cmd, capture_output=True, text=True, errors="replace").stdout
     except OSError as e:
@@ -193,15 +239,20 @@ def main():
     ap.add_argument("--target", default="OXF-AN00")
     args = ap.parse_args()
 
+    clang = args.clang
+    if args.build_dir and not clang:
+        clang = find_clang(args.build_dir)
+        if not clang:
+            print("  !! 已指定 --build-dir 但找不到 NDK clang（请显式传 --clang），跳过预处理检查")
     print(f"== target.h: {os.path.relpath(args.target_h)}")
     fails = check_target_h(args.target_h)
     for k, got, want in fails:
         print(f"  !! {k:32s} got {('-' if got is None else hex(got))} want {hex(want)}")
     print(f"  {len(EXPECTED) - len(fails)}/{len(EXPECTED)} 项一致")
 
-    if args.clang and args.build_dir:
-        print("== 预处理检查")
-        for f in check_preprocess(args.clang, args.build_dir, args.target):
+    if clang and args.build_dir:
+        print(f"== 预处理检查 (clang={clang})")
+        for f in check_preprocess(clang, args.build_dir, args.target):
             print("  !!", f)
             fails.append((f, None, None))
 

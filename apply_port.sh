@@ -32,9 +32,11 @@ echo "上游: $UPSTREAM"
 echo "移植层: $SRC"
 
 # 1) 完整覆盖 target（本仓库的 OXF-AN00 目录已经是「EBG 实现 + 本机偏移」）
-echo "[1/4] 安装 targets/$T"
+echo "[1/4] 安装 targets/$T 与 src/ghostlock"
 mkdir -p "$DPORT/$T"
 cp -a "$SRC"/. "$DPORT/$T"/
+mkdir -p "$UPSTREAM/lion-port/src/ghostlock"
+cp -a "$HERE/lion-port/src/ghostlock"/. "$UPSTREAM/lion-port/src/ghostlock"/
 
 # 2) 钉死 target 选择：src/offset.h 默认值指向 LIO-AL00，
 #    虽然 build 脚本会传 -DTARGET_HEADER_NAME，但改这一行更保险。
@@ -48,8 +50,10 @@ EOF
 echo "[3/4] 安装 build_oxf_an00.sh / tools/"
 cp -f "$HERE/lion-port/build_oxf_an00.sh" "$UPSTREAM/lion-port/build_oxf_an00.sh"
 mkdir -p "$UPSTREAM/tools"
-for f in fix_tls.py extract_kallsyms.py derive_offsets.py verify_offsets.py; do
-  [ -f "$HERE/tools/$f" ] && cp -f "$HERE/tools/$f" "$UPSTREAM/tools/$f"
+for f in "$HERE"/tools/*; do
+  b="$(basename "$f")"
+  case "$b" in __pycache__|*.pyc) continue ;; esac
+  [ -f "$f" ] && cp -f "$f" "$UPSTREAM/tools/$b"
 done
 
 # 4) 复制复现脚本（可选；不覆盖已有文件）
@@ -57,7 +61,7 @@ echo "[4/4] 复制 repro/（已存在的文件不覆盖）"
 mkdir -p "$UPSTREAM/repro"
 for f in "$HERE"/repro/*; do
   b="$(basename "$f")"
-  [ "$b" = "bin" ] && continue
+  case "$b" in bin|logs|*.bak*) continue ;; esac
   [ -e "$UPSTREAM/repro/$b" ] || cp -a "$f" "$UPSTREAM/repro/$b"
 done
 

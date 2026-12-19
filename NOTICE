@@ -16,8 +16,9 @@ tree (GPL-3.0), plus the tooling that derived it:
   - tools/verify_offsets.py          offline self-check (target.h,
                                      preprocessor output, built ELF)
   - tools/fix_tls.py                 PT_TLS.p_align -> 64 (Bionic)
-  - repro/                           one-click repro scripts and the
-                                     three binaries built from this target
+  - repro/                           one-click repro scripts and binaries built
+                                     from this target (cve-2026-43499, cve-exp64,
+                                     hu, ghostlock)
 
 Upstream chain:
 
@@ -35,8 +36,11 @@ It does NOT distribute:
   - any Huawei/HONOR firmware or proprietary kernel image
     (BOOT.img is NOT part of this repository; the analysis scripts
     consume a copy you provide)
-  - Magisk payload binaries (GPL-3.0, obtain from upstream)
   - Zygisk Next / LSPosed release archives
+
+Note: repro/magisk-payload/ contains unmodified Magisk v31.1 components
+(GPL-3.0, upstream: https://github.com/topjohnwu/Magisk) used by the
+live-install helper script.
 
 Scope note: every offset in this repository was derived and cross-checked
 offline against the OXF-AN00 kernel image, and the whole chain was then

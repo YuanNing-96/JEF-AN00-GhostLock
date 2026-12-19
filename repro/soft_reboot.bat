@@ -20,14 +20,7 @@ set /p UP1=<"%TEMP%\repro_up1.txt"
 echo   重启前内核运行: %UP1%
 echo.
 
-if not exist "%~dp0bin\soft-reboot.sh" goto MANUAL
-%ADB% push "%~dp0bin\soft-reboot.sh" /data/local/tmp/soft-reboot.sh <nul >nul 2>&1
-%ADB% shell chmod 755 /data/local/tmp/soft-reboot.sh <nul >nul 2>&1
-%ADB% shell su -c sh /data/local/tmp/soft-reboot.sh <nul
-goto CHECK
-
-:MANUAL
-echo   [!] 找不到 bin\soft-reboot.sh，使用等价命令
+echo   执行软重启（等价于 ghostlock.sh 3）...
 %ADB% shell su -c setprop sys.boot_completed 0 <nul >nul 2>&1
 %ADB% shell su -c stop <nul >nul 2>&1
 ping -n 2 127.0.0.1 >nul

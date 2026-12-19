@@ -26,7 +26,7 @@
 #ifndef BUILD_FINGERPRINT
 /* 仅用于日志；本机型实际指纹请用 `getprop ro.build.fingerprint` 覆盖 */
 #define BUILD_FINGERPRINT                                                  \
-  "HONOR/OXF-AN00/HWOXF:12/HUAWEIOXF-AN00/104.0.0.XXXC00:user/release-keys"
+  "HONOR/OXF-AN00/HWOXF:12/HUAWEIOXF-AN00/104.2.0.125C00:user/release-keys"
 #endif
 
 /* ---- Kernel image layout ---- */

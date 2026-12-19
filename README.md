@@ -1,6 +1,6 @@
 # OXF-AN00 GhostLock 适配包
 
-> **HONOR V30（OXF-AN00）· Kirin 990 4G · HarmonyOS 4.2.x · Linux 5.10.43 · aarch64**
+> **HONOR V30（OXF-AN00）· Kirin 990 5G · HarmonyOS 4.2.x · Linux 5.10.43 · aarch64**
 > 基于 [IonStack-EBG](https://github.com/WM-BT/IonStack-EBG)（EBG-AN00 实现）
 > 与 [oxf-an10-port](https://github.com/jacket98/oxf-an10-port)（移植方法论）做的 **CVE-2026-43499 / GhostLock 偏移移植**
 >
@@ -13,13 +13,13 @@
 
 ```bash
 adb shell "mkdir -p /data/local/tmp/magisk-adb/assets"
-adb push "repro\magisk-payload\arm64-v8a\" "/data/local/tmp/magisk-adb/"
-adb shell "mv /data/local/tmp/magisk-adb/arm64-v8a/* /data/local/tmp/magisk-adb/"
-adb push "repro\magisk-payload\assets" "/data/local/tmp/magisk-adb/"
-adb push "repro\payload\magisk-43499-device.sh" "/data/local/tmp/magisk-adb/setup.sh"
+adb push repro/magisk-payload/arm64-v8a/. /data/local/tmp/magisk-adb/
+adb shell "mv /data/local/tmp/magisk-adb/arm64-v8a/* /data/local/tmp/magisk-adb/; rmdir /data/local/tmp/magisk-adb/arm64-v8a 2>/dev/null"
+adb push repro/magisk-payload/assets/. /data/local/tmp/magisk-adb/assets/
+adb push repro/payload/magisk-43499-device.sh /data/local/tmp/magisk-adb/setup.sh
 adb shell "chmod -R 755 /data/local/tmp/magisk-adb"
-adb push "repro\bin\ghostlock" "/data/local/tmp/ghostlock"
-adb push "repro\ghostlock.sh" "/data/local/tmp/ghostlock.sh"
+adb push repro/bin/ghostlock /data/local/tmp/ghostlock
+adb push repro/ghostlock.sh /data/local/tmp/ghostlock.sh
 adb shell "chmod 755 /data/local/tmp/ghostlock /data/local/tmp/ghostlock.sh; ls -l /data/local/tmp/ | head -12"
 adb shell sh /data/local/tmp/ghostlock.sh          # 交互菜单
 adb shell sh /data/local/tmp/ghostlock.sh 2        # 直接 Magisk 接管
@@ -32,8 +32,9 @@ adb shell sh /data/local/tmp/ghostlock.sh 2        # 直接 Magisk 接管
 
 `oxf-an00-20261127/BOOT.img` 是 gzip 压缩的完整内核 Image，里面带完整的
 kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 条符号**，
-`oxf-an00-20261127/kernel/symbols.txt` 给的 **30 个外部锚点 24/24 全部精确命中**
-（另外 6 个是结构体/代码旁证）。在此基础上重算了 target 需要的 **53 项偏移**，
+`oxf-an00-20261127/kernel/symbols.txt` 给的 **30 个外部锚点中 24 个符号地址
+全部精确命中**（其余 6 个是结构体/代码旁证）。在此基础上重算了 target 需要的
+**53 项偏移**，
 并用镜像里的静态数据反证了 `task_struct` / `cred` / `ashmem_misc` /
 `configfs_buffer` / `selinux_state` 的内部偏移。
 
@@ -52,12 +53,12 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 | --- | --- |
 | 符号偏移（53 项） | ✅ 从内核 Image 的 kallsyms 重算，30 锚点交叉验证 |
 | 结构体偏移 | ✅ 镜像静态数据 + llvm-objdump 反汇编双重反证 |
-| target 源码/构建 | ✅ NDK r30 实测编译通过，产出 AArch64 三件套 |
+| target 源码/构建 | ✅ NDK r30 实测编译通过，产出 AArch64 四件套（含单文件 ghostlock） |
 | 目标常量落地 | ✅ 预处理级 + 二进制级自检通过（旧 EBG 常量已全部消失） |
 | **真机链路** | ✅ **已实测**（OXF-AN00 / 4.2.0.125）：`uid=0` + permissive + Magisk 31.1 一次成功 |
 | **单文件 `ghostlock`** | ✅ 冷启动实测：`adb shell /data/local/tmp/ghostlock` → root shell（22.99s，2/2 冷启动一次命中） |
 | 真机偏移对账 | ✅ `/proc/kallsyms` 25 符号 + 5 派生断言全部一致 |
-| Zygisk / LSPosed | ⚠️ 暂时失败 |
+| Zygisk / LSPosed | ⚠️ 未验证通过（见 §6.3） |
 
 真机细节、完整日志与对账输出见 **[docs/实测记录.md](docs/实测记录.md)**。
 
@@ -68,7 +69,7 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 | 项 | 值 |
 | --- | --- |
 | 机型 | HONOR V30（**OXF-AN00**，`HWOXF`），6.57" — 与 OXF-AN10（V30 Pro）同代 |
-| SoC | Kirin 990 4G（arm64，39-bit VA / 4K page） |
+| SoC | Kirin 990 5G（arm64，39-bit VA / 4K page） |
 | 内核 | **Linux 5.10.43** aarch64（`_text = 0xffffffc010000000`） |
 | 系统 | HarmonyOS 4.2.x（`104.0.0.xxxC00`，user build） |
 | BOOT.img | 30 MB；`ANDROID!` v2 头，page=0x800，**kernel_addr=0x80000**，gzip 内核 |
@@ -118,12 +119,16 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 │       ├── offset.h              #   钉死 target 选择
 │       ├── fops.c slide.c ...    #   已按 target.h 宏化硬编码（见 docs/移植记录）
 │       └── exp64/                #   futex/PI 写原语
-├── repro/                        # 一键复现（4 模式脚本 + 预编译 4 件套在 bin/）
-│   └── ghostlock.sh              #   1 root shell / 2 Magisk 等其它功能
-|   └── 其它文件
-|   └── bin/
-│       ├── ghostlock             # 快速提权二进制文件
-│       └── 
+├── repro/                        # 一键复现（脚本 + 预编译 4 件套在 bin/）
+│   ├── ghostlock.sh              #   0 状态 / 1 root shell / 2 Magisk / 3 软重启 / 4 启动模块 / check 自检
+│   ├── ghostlock.bat             #   Windows 入口（功能与 ghostlock.sh 一致）
+│   ├── run_oxf_an00.sh           #   bash 版自动化（reboot → base → 提权 → Magisk）
+│   ├── run_oxf_an00_ebg.sh       #   上游 EBG 风格（参考）
+│   ├── 00_check.bat / 10_root.bat / soft_reboot.bat / exptry.bat  # 辅助/旧脚本
+│   ├── bin/                      #   cve-2026-43499 / cve-exp64 / hu / ghostlock
+│   ├── magisk-payload/           #   Magisk 31.1 live 安装所需二进制与脚本
+│   ├── payload/                  #   magisk-43499-device.sh（setup.sh）/ grant.sh
+│   └── testmodule/               #   post-fs-data / service 测试模块
 ├── tools/
 │   ├── extract_kallsyms.py       # BOOT.img -> 内核 Image -> kallsyms 全表
 │   ├── derive_offsets.py         # kallsyms -> 偏移表，并与 target.h 对账
@@ -158,10 +163,14 @@ NDK=/path/to/android-ndk bash build_oxf_an00.sh
 自检（推荐，先过再上机）：
 
 ```bash
+TC="$NDK/toolchains/llvm/prebuilt/linux-x86_64"   # Windows 下为 windows-x86_64
+CC="$TC/bin/aarch64-linux-android26-clang"
 python ../tools/verify_offsets.py \
     --target-h src/targets/OXF-AN00/target.h \
-    --binary   build/OXF-AN00/bin/cve-2026-43499
-# 92/92 项一致 + 预处理 must/must_not + 二进制 AArch64/标签
+    --clang "$CC" --build-dir . \
+    --binary build/OXF-AN00/bin/cve-2026-43499 \
+    --binary build/OXF-AN00/bin/ghostlock
+# 92/92 项一致 + 预处理 must/must_not + 二进制 AArch64/内嵌 ELF/标签
 ```
 
 有 `BOOT.img` 时做**权威校验**（换机必做）：
@@ -192,22 +201,35 @@ adb shell /data/local/tmp/ghostlock -c id        # 提权 → 以 root 执行一
 > Windows 下想要交互式 shell，用 `adb shell -t /data/local/tmp/ghostlock`
 > 强制分配 pty；不加 `-t` 时 `hu` 走逐行读 stdin 模式（也能用）。
 
-**方式 B：四模式脚本** —— root shell / Magisk / KernelSU / APatch 一个入口：
-
+**方式 B：多模式脚本** —— root shell / Magisk / 软重启 / 启动模块共一个入口：
 ```bash
 adb push repro/ghostlock.sh /data/local/tmp/
 adb shell chmod 755 /data/local/tmp/ghostlock.sh
 adb shell sh /data/local/tmp/ghostlock.sh      # 交互菜单
 adb shell sh /data/local/tmp/ghostlock.sh 2    # 直接走 Magisk 接管
+adb shell sh /data/local/tmp/ghostlock.sh 4    # 启动 Magisk Manager 装的模块
 ```
 
 | 模式 | 功能 | 本机实测 |
 | --- | --- | --- |
 | 1 | root shell | ✅ |
 | 2 | Magisk 接管（live 安装 + 授权 shell） | ✅ `31.1:MAGISK:R`、`su -c id` |
-| 3 | KernelSU 接管（`ksud late-load`/`insmod`） | ⚠️ 需设备专用 `kernelsu.ko`；GKI 内置模块对本内核无效 |
-| 4 | APatch 接管（`apd late-load`/`insmod`） | ⚠️ 同上 |
-| 0 | 状态（relay / Magisk / KSU / APatch） | ✅ |
+| 3 | 软重启（只重启框架，不重启内核） | ✅ uptime 连续、root 中继仍在 |
+| 4 | 启动已安装模块（在 Magisk Manager 安装模块后调用） | ✅ 迁移 modules_update、执行模块 post-fs-data/service、Zygisk/LSPosed 生效 |
+| 0 | 状态（relay / Magisk / 模块 / Zygisk / LSPosed / permissive） | ✅ |
+| check | 环境自检 | ✅ |
+
+> 在 Magisk Manager 里安装模块后，模块文件会落到 `/data/adb/modules_update`（或带
+> `update` 标记），需要“启动模块”才会真正生效：功能 4 会复用 `setup.sh up`
+> 重新初始化 live Magisk，让 magiskd 重新走 post-fs-data → zygote → service →
+> boot-complete，并验证模块脚本、Zygisk 注入与 LSPosed 状态。
+>
+> KernelSU / APatch 接管模式已移除：它们内置的 `late-load` 模块只面向 GKI KMI，
+> 本机华为 vendor 5.10.43 无法加载（取证见 `docs/实测记录.md` §9.4）。
+> exploit 侧仍保留 `KSU_LOAD=1` → `load_ko_lio` 钩子，可自备本内核专用 `.ko`。
+
+> Windows 用户直接双击 `repro/ghostlock.bat`（或 `ghostlock.bat 0/1/2/3/4/check`），
+> 功能与 `ghostlock.sh` 一致。
 
 > 脚本在提权前会自动等 `sys.boot_completed=1` 且 `uptime >= 120s`
 > （实测刚开机 ~25s 就触发会 panic 重启；`SKIP_WAIT=1` 可跳过）。
@@ -220,7 +242,7 @@ cd repro
 bash run_oxf_an00.sh 2 --perf        # reboot -> base 泄露 -> 提权 -> Magisk -> 自检
 ```
 
-Windows 用户双击 `repro/一键root.bat`。详见 [`repro/README.md`](repro/README.md)。
+Windows 用户双击 `repro/ghostlock.bat`。详见 [`repro/README.md`](repro/README.md)。
 
 ---
 
@@ -272,7 +294,7 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 | 稳定性 | 无 panic/oops（pstore 为空）、uptime 连续、无重启 |
 | **偏移表** | 真机 `/proc/kallsyms` **25 个符号 + 5 项派生断言全部一致** |
 | **单文件入口** | 冷启动 `ghostlock -c` → `uid=0(root)`；`-tt` 交互式 root shell；`--status` / `--exploit-only` 正常 |
-| **四模式脚本** | `ghostlock.sh 2` → Magisk 31.1 + `su -c id`；`3/4` 会尝试并如实报告本内核缺模块（rc=3）；`0` 状态正常 |
+| **多模式脚本** | `ghostlock.sh 2` → Magisk 31.1 + `su -c id`；`0` 状态、`1` root shell、`check` 自检正常；`3` 软重启正常；`4` 启动模块 → 测试模块脚本执行、Zygisk/LSPosed 生效 |
 
 完整日志与对账输出：**[docs/实测记录.md](docs/实测记录.md)**、
 [`docs/logs/`](docs/logs/)。
@@ -290,11 +312,12 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 
 ### 6.3 仍未验证 / 已知限制
 
-1. **Zygisk Next / LSPosed**：暂时没有尝试，如果需要，   装上后用 `su -c 'sh /data/local/tmp/magisk-adb/setup.sh up'` 触发 post-fs-data 再验证。
+1. **Zygisk Next / LSPosed**：尚未验证通过（未确认注入成功）。如需尝试，装上后用 `su -c 'sh /data/local/tmp/magisk-adb/setup.sh up'` 触发 post-fs-data 再检查 `grep -ci zygisk /proc/$(pidof zygote64)/maps`。
 2. **KernelSU / APatch 接管**：本机（华为 vendor 5.10.43，无 GKI KMI）**无法**用
-   管理器内置的 `late-load` 模块接管；需要为本内核单独编译的 `kernelsu.ko` /
-   `kernelpatch.ko`（`repro/ghostlock.sh` 已留 `KSU_KO` / `KERNELPATCH_KO` 入口），
-   或 LIO 系的 `load_ko_lio` + `KSU_LOAD` 钩子。boot.img 因 bootloader 锁 + AVB 不可改。
+   管理器内置的 `late-load` 模块接管（取证见 `docs/实测记录.md` §9.4）；
+   `ghostlock.sh` 已移除对应模式，exploit 侧仍保留 `KSU_LOAD=1` 的
+   `load_ko_lio` 钩子（`fops.c`），需自备为该内核单独编译的 `kernelsu.ko` /
+   `kernelpatch.ko`。boot.img 因 bootloader 锁 + AVB 不可改。
 3. **多轮成功率**：目前 3 次冷启动都是第 1 轮命中，样本还小（上游统计单轮 30~50%）。
 4. **重启后**：Magisk 是 live 安装，重启后 `magiskd` 与中继都不在（文件保留），
    重跑一次即可。
@@ -314,7 +337,8 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 | KASLR 锚点 | `slide.c` | `worker_thread 0x102910` / `rcu_gp_kthread 0x1e2974`（size 不变 0x960/0x1aa8） |
 | 构建 | `build_oxf_an00.sh` | `-Wl,--strip-all`（exp64 9MB→0.9MB）+ 先 `fix_tls` 再 `.incbin` |
 | **单文件入口** | `src/ghostlock/` | `ghostlock`：静态二进制，内嵌 `.so` + `hu`；一条命令 → root shell（见 §4.2） |
-| **四模式脚本** | `repro/ghostlock.sh` | 1 root shell / 2 Magisk / 3 KernelSU / 4 APatch；3/4 内置设备专用 `.ko` 与 `KSU_LOAD` 钩子，并对 GKI-only 失败给出原因 |
+| **多模式脚本** | `repro/ghostlock.sh` | 1 root shell / 2 Magisk / 3 软重启 / 4 启动已安装模块 / 0 状态 / check 自检；KernelSU、APatch 因仅支持 GKI 已移除（保留 `KSU_LOAD` 钩子） |
+| **Windows 入口** | `repro/ghostlock.bat` | 与 `ghostlock.sh` 同功能；自动推送 ghostlock/ghostlock.sh 与 Magisk payload；已移除旧 `一键root.bat`、`模块加载器.bat` |
 | 工具链 | `tools/*.py` | 可复现的偏移推导 + 三层自检 + 真机对账 |
 
 ---

@@ -92,7 +92,7 @@ static int relay_up(void) {
 static int write_blob(const char *path, const unsigned char *start,
                       const unsigned char *end) {
   size_t len = (size_t)(end - start);
-  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0700);
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0700);
   if (fd < 0) {
     msg("ghostlock: open %s: %s\n", path, strerror(errno));
     return -1;
@@ -123,7 +123,16 @@ static int write_blob(const char *path, const unsigned char *start,
 }
 
 static int extract(void) {
-  mkdir(EXTRACT_DIR, 0700);
+  struct stat st;
+  if (lstat(EXTRACT_DIR, &st) == 0) {
+    if (!S_ISDIR(st.st_mode) || st.st_uid != getuid()) {
+      msg("ghostlock: %s 已存在且不是当前用户的目录，拒绝使用\n", EXTRACT_DIR);
+      return -1;
+    }
+  } else if (mkdir(EXTRACT_DIR, 0700) != 0 && errno != EEXIST) {
+    msg("ghostlock: mkdir %s: %s\n", EXTRACT_DIR, strerror(errno));
+    return -1;
+  }
   if (write_blob(SO_PATH, gl_cve_start, gl_cve_end) != 0) {
     return -1;
   }
@@ -133,12 +142,32 @@ static int extract(void) {
   return 0;
 }
 
-/* 中继的"新鲜度"：relay 把自己起来的时间写进 .relay_ts。
- * 重装 Magisk（以及软重启）会停/起 zygote，中继所在的 adbd cgroup 被清理后
- * 看似还在、其实已不可用；用一个短命令探测输出，比 socket 可连可靠得多。 */
+/* 与 preload.c 的 poison_same_boot() 一致：同一 boot 内 CFI 失败过就拒绝再打。 */
+static int poison_same_boot(void) {
+  char cur[64] = {0}, saved[64] = {0};
+  int fd = open("/proc/sys/kernel/random/boot_id", O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    return 0;
+  }
+  ssize_t n = read(fd, cur, sizeof(cur) - 1);
+  close(fd);
+  if (n <= 0) {
+    return 0;
+  }
+  fd = open(POISON_PATH, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    return 0;
+  }
+  n = read(fd, saved, sizeof(saved) - 1);
+  close(fd);
+  return n > 0 && strncmp(cur, saved, (size_t)n) == 0;
+}
+
+/* 中继的"新鲜度"：直接用 hu 发一条短命令探测（软重启 / 重装 Magisk 后
+ * 旧的 adbd cgroup 被清理，socket 可连但命令不通，探测比 connect 可靠）。 */
 static int relay_fresh(void) {
   int up = 0;
-  FILE *f = popen(HU_PATH " -c \"printf GL_%s_OK\" 2>/dev/null", "r");
+  FILE *f = popen(HU_PATH " -c \"printf GL_OK\" 2>/dev/null", "r");
   if (f) {
     char buf[128];
     size_t n = fread(buf, 1, sizeof(buf) - 1, f);
@@ -161,8 +190,8 @@ static int run_exploit(void) {
       setenv(K_ENV[i][0], K_ENV[i][1], 1);
     }
     /* 透传少量上游开关：KSU_LOAD=1 会在 rootsvc 的 permissive 窗口里调用
-     * /data/local/tmp/load_ko_lio 加载设备专用的 kernelsu.ko（见 mode 3）；
-     * EXPLOIT_ATTEMPTS / SLIDE_BASE 允许外部微调。 */
+     * /data/local/tmp/load_ko_lio 加载设备专用的 kernelsu.ko（见 fops.c 的
+     * KSU_LOAD 分支）；EXPLOIT_ATTEMPTS / SLIDE_BASE 允许外部微调。 */
     const char *pass[] = {"KSU_LOAD", "EXPLOIT_ATTEMPTS", "SLIDE_BASE", NULL};
     for (int i = 0; pass[i]; i++) {
       const char *v = getenv(pass[i]);
@@ -274,6 +303,11 @@ int main(int argc, char **argv) {
   if (up) {
     msg("ghostlock: 本 boot 的 root 中继已在，跳过提权\n");
   } else if (!no_exploit) {
+    if (poison_same_boot()) {
+      msg("ghostlock: 本 boot 上一轮 CFI 失败留下污染标记（%s），"
+          "必须重启后再试\n", POISON_PATH);
+      return 1;
+    }
     if (relay_up()) {
       /* socket 还在但命令不通：多半是软重启 / 重装 Magisk 之后中继已被清理
        * （stale listener）。重新跑一遍 exploit 会顶掉它。 */

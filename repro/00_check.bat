@@ -16,8 +16,11 @@ rem payload
 echo   --- payload ---
 if exist "%~dp0bin\cve-2026-43499" (echo       cve-2026-43499  OK) else (echo       cve-2026-43499  缺失!)
 if exist "%~dp0bin\hu" (echo       hu              OK) else (echo       hu              缺失!)
-if exist "%~dp0bin\magisk-payload\arm64-v8a\magisk" (echo       magisk payload  OK) else (echo       magisk payload  缺失!)
-if exist "%~dp0bin\Magisk-31.1.apk" (echo       Magisk APK      OK) else (echo       Magisk APK      缺失!)
+if exist "%~dp0bin\ghostlock" (echo       ghostlock       OK) else (echo       ghostlock       缺失!)
+if exist "%~dp0ghostlock.sh" (echo       ghostlock.sh    OK) else (echo       ghostlock.sh    缺失!)
+if exist "%~dp0magisk-payload\arm64-v8a\magisk" (echo       magisk payload  OK) else (echo       magisk payload  缺失!)
+if exist "%~dp0payload\magisk-43499-device.sh" (echo       setup.sh        OK) else (echo       setup.sh        缺失!)
+if exist "%~dp0Magisk-31.1.apk" (echo       Magisk APK      OK) else (echo       Magisk APK      缺失（可选）)
 echo.
 
 rem 设备
@@ -52,14 +55,14 @@ if not errorlevel 1 (
 )
 %ADB% shell /data/local/tmp/hu -c id <nul > "%TEMP%\r_id.txt" 2>nul
 findstr /c:"uid=0" "%TEMP%\r_id.txt" >nul 2>&1
-if not errorlevel 1 (echo       root  : OK ^(hu^)) else (echo       root  : 无 -^> 01_exploit.bat)
+if not errorlevel 1 (echo       root  : OK ^(hu^)) else (echo       root  : 无 -^> ghostlock.bat 或 ghostlock.sh 1)
 
 :CHK_MAGISK
 %ADB% shell su -c magisk -v <nul > "%TEMP%\r_mv.txt" 2>nul
 set "MV="
 set /p MV=<"%TEMP%\r_mv.txt"
 if "%MV%"=="" (
-  echo       Magisk: 未加载 -^> 14_magisk.bat
+  echo       Magisk: 未加载 -^> ghostlock.bat 或 ghostlock.sh 2
 ) else (
   echo       Magisk: %MV%
   %ADB% shell su -c magisk --sqlite "SELECT * FROM settings" <nul > "%TEMP%\r_st.txt" 2>nul

@@ -1,0 +1,10 @@
+# 运行/构建产物
+repro/logs/
+lion-port/build/
+out/
+__pycache__/
+*.pyc
+
+# 临时备份
+*.bak
+*.bak[0-9]*

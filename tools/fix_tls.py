@@ -32,13 +32,17 @@ def fix(path):
             struct.pack_into('<Q', d, o + 8,  npo)
             struct.pack_into('<Q', d, o + 16, npv)
             struct.pack_into('<Q', d, o + 24, pp & ~0x3f)
-            if do != dv:
+            if do or dv:
                 struct.pack_into('<Q', d, o + 32, fs + do)
                 struct.pack_into('<Q', d, o + 40, ms + dv)
             struct.pack_into('<Q', d, o + 48, 64)     # p_align = 64
             pa2 = struct.unpack_from('<Q', d, o + 48)[0]
             pv2 = struct.unpack_from('<Q', d, o + 16)[0]
             po2 = struct.unpack_from('<Q', d, o + 8)[0]
+            if pv2 % pa2 or po2 % pa2:
+                print(f"{path}: alignment check failed: "
+                      f"off={po2:#x} vaddr={pv2:#x} align={pa2:#x}")
+                return False
             print(f"{path}: off={po2:#x} vaddr={pv2:#x} align={pa2:#x} "
                   f"skew_v={pv2 % pa2} skew_o={po2 % pa2}")
             done = True

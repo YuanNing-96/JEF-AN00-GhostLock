@@ -521,6 +521,45 @@ static int run_cmd_file(const char *path) {
   return rc;
 }
 
+/* Append one shell-quoted argument to *buf.  Keeps argv boundaries intact when
+ * arguments are joined into a single `sh -c` command line. */
+static int append_quoted(char **buf, size_t *len, size_t *cap, const char *s,
+                         int sep) {
+  size_t need = 3 + (sep ? 1 : 0);
+  for (const char *p = s; *p; p++) {
+    need += (*p == '\'') ? 4 : 1;
+  }
+  if (*len + need + 1 > *cap) {
+    size_t nc = *cap ? *cap : 128;
+    while (nc < *len + need + 1) {
+      nc *= 2;
+    }
+    char *nb = realloc(*buf, nc);
+    if (!nb) {
+      return -1;
+    }
+    *buf = nb;
+    *cap = nc;
+  }
+  char *q = *buf + *len;
+  if (sep) {
+    *q++ = ' ';
+  }
+  *q++ = '\'';
+  for (const char *p = s; *p; p++) {
+    if (*p == '\'') {
+      memcpy(q, "'\\''", 4);
+      q += 4;
+    } else {
+      *q++ = *p;
+    }
+  }
+  *q++ = '\'';
+  *q = 0;
+  *len = (size_t)(q - *buf);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   if (argc >= 3 && strcmp(argv[1], "-c") == 0) {
     return run_cmd(argv[2]);
@@ -543,18 +582,13 @@ int main(int argc, char **argv) {
     return run_tty();
   }
   if (argc > 1) {
-    size_t n = 0;
+    char *cmd = NULL;
+    size_t n = 0, cap = 0;
     for (int i = 1; i < argc; i++) {
-      n += strlen(argv[i]) + 1;
-    }
-    char *cmd = malloc(n + 1);
-    if (!cmd)
-      return 127;
-    cmd[0] = 0;
-    for (int i = 1; i < argc; i++) {
-      if (i > 1)
-        strcat(cmd, " ");
-      strcat(cmd, argv[i]);
+      if (append_quoted(&cmd, &n, &cap, argv[i], i > 1)) {
+        free(cmd);
+        return 127;
+      }
     }
     int rc = run_cmd(cmd);
     free(cmd);

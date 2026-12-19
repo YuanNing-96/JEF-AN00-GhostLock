@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# OXF-AN00 一键 root + Magisk（bash 版，等价于 一键root.bat，便于抓完整日志）
+# OXF-AN00 一键 root + Magisk（bash 版，等价于 ghostlock.bat，便于抓完整日志）
 # 用法:
 #   bash run_oxf_an00.sh            # 默认 3 轮
 #   bash run_oxf_an00.sh 5          # 5 轮
@@ -15,6 +15,13 @@ ADB="${REPRO_ADB:-adb}"
 export MSYS2_ARG_CONV_EXCL='*'
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
+BIN="$HERE/bin"
+LOGDIR="$ROOT/logs"
+MAGISK_PAYLOAD="$HERE/magisk-payload"
+PAYLOAD_DIR="$HERE/payload"
+APK="$HERE/Magisk-31.1.apk"
+PERF_LEAK="${PERF_LEAK:-$BIN/perf_leak}"
+SYMBOLS="${SYMBOLS:-}"
 RDIR=/data/local/tmp/magisk-adb
 ROUNDS=${1:-3}
 shift 2>/dev/null || true
@@ -59,25 +66,33 @@ wait_boot() {
 PERF_BASE=""
 sample_base_perf() {
   local tag="sb$$" i out
+  if [ ! -f "$PERF_LEAK" ]; then
+    say "  [perf] 缺少 PERF_LEAK=$PERF_LEAK（可用 PERF_LEAK=/path/to/perf_leak 指定）"
+    return 1
+  fi
+  if [ -z "$SYMBOLS" ] || [ ! -f "$SYMBOLS" ]; then
+    say "  [perf] 缺少 SYMBOLS（export SYMBOLS=/path/to/symbols.txt）"
+    return 1
+  fi
   say "  [perf] 采样 KASLR base (perf_leak 10 800 x10)..."
   timeout 60 "$ADB" push "$PERF_LEAK" /data/local/tmp/perf_leak >/dev/null 2>&1
   timeout 20 "$ADB" shell "chmod 755 /data/local/tmp/perf_leak" >/dev/null 2>&1
   timeout 220 "$ADB" shell "cd /data/local/tmp && for i in 1 2 3 4 5 6 7 8 9 10; do ./perf_leak 10 800 > $tag\$i.txt 2>/dev/null; done; cat $tag*.txt > ips_$tag.txt; rm -f $tag*.txt" >/dev/null 2>&1
   timeout 30 "$ADB" shell "cat /data/local/tmp/ips_$tag.txt 2>/dev/null" 2>&1 | tr -d '
 ' > "$ROOT/logs/ips_$tag.txt"
-  out=$(cd "$ROOT" && python - "$tag" <<'PYEOF2'
+  out=$(SYMBOLS="$SYMBOLS" LOGDIR="$LOGDIR" python - "$tag" <<'PYEOF2'
 import sys, bisect, collections, os
 tag=sys.argv[1]
 TB=0xffffffc010000000
 offs=[]
-for line in open(r"$SYMBOLS",encoding="utf-8",errors="ignore"):
+for line in open(os.environ["SYMBOLS"],encoding="utf-8",errors="ignore"):
     p=line.split()
     if len(p)<4 or p[2]!="FUNC": continue
     try: a=int(p[0],16)
     except: continue
     offs.append(a-TB)
 offs.sort()
-path="$LOGDIR/ips_"+tag+".txt"
+path=os.path.join(os.environ["LOGDIR"],"ips_"+tag+".txt")
 ips=sorted({int(l.strip(),16) for l in open(path) if len(l.strip())==16})
 n=len(ips)
 if n<50:
@@ -119,7 +134,7 @@ try_root() {
   say "---------- [阶段1] 提权  第 $round/$ROUNDS 轮 ----------"
   wait_boot || { say "  [!] 开机等待超时"; return 1; }
 
-  run "$ADB" shell "rm -f /data/local/tmp/.cve_miscfops_poison /data/local/tmp/exp.log"
+  run "$ADB" shell "rm -f /data/local/tmp/exp.log"
   run "$ADB" push "$BIN/cve-2026-43499" /data/local/tmp/cve.so
   run "$ADB" shell "chmod 755 /data/local/tmp/cve.so"
 
@@ -164,12 +179,12 @@ install_magisk() {
   say "  部署 Magisk payload..."
   run "$ADB" shell "mkdir -p $RDIR/assets"
   for f in magisk magisk32 magiskboot magiskinit magiskpolicy busybox; do
-    run "$ADB" push "$BIN/magisk-payload/arm64-v8a/$f" "$RDIR/$f"
+    run "$ADB" push "$MAGISK_PAYLOAD/arm64-v8a/$f" "$RDIR/$f"
   done
   for f in addon.d.sh app_functions.sh boot_patch.sh module_installer.sh uninstaller.sh util_functions.sh; do
-    run "$ADB" push "$BIN/magisk-payload/assets/$f" "$RDIR/assets/$f"
+    run "$ADB" push "$MAGISK_PAYLOAD/assets/$f" "$RDIR/assets/$f"
   done
-  run "$ADB" push "$BIN/magisk-43499-device.sh" "$RDIR/setup.sh"
+  run "$ADB" push "$PAYLOAD_DIR/magisk-43499-device.sh" "$RDIR/setup.sh"
   run "$ADB" shell "chmod -R 755 $RDIR"
 
   say "  执行 Magisk live 安装（停/起 zygote，屏幕会闪）..."
@@ -179,14 +194,16 @@ install_magisk() {
   if grep -aq "magiskd" "$upout"; then say "  [OK] magiskd 已启动"; else say "  [!] 未见 magiskd"; fi
 
   say "  安装 Magisk 管理器 APK..."
-  if "$ADB" shell "pm list packages" 2>/dev/null | tr -d '
+  if [ ! -f "$APK" ]; then
+    say "  [!] 未找到 $APK，跳过 Magisk 管理器安装（不影响 su）"
+  elif "$ADB" shell "pm list packages" 2>/dev/null | tr -d '
 ' | grep -q "com.topjohnwu.magisk"; then
     say "  已安装，跳过"
   else
     # adb install 的 streamed 路径在本设备会触发 system_server 崩溃,
     # 唯一稳定路径是 install-create / write / commit 三段式。
     say "  push APK -> /data/local/tmp/m.apk"
-    run "$ADB" push "$BIN/Magisk-31.1.apk" /data/local/tmp/m.apk
+    run "$ADB" push "$APK" /data/local/tmp/m.apk
     sess=$("$ADB" shell "pm install-create -r -g 2>&1" 2>/dev/null | tr -d '
 ' | grep -oE '\[[0-9]+\]' | tr -d '[]')
     say "  install session=$sess"

@@ -201,15 +201,11 @@ int hu_sock_init(void) {
   if (s < 0) {
     return -1;
   }
-  /* Abstract-socket name takeover: with SO_REUSEADDR a bind() to a name that
-   * is already bound REPLACES the old listener, so a re-run of the exploit
-   * cleanly supersedes a previous relay instead of failing with EADDRINUSE. */
+  /* Abstract-socket name takeover: SO_REUSEPORT lets a re-run of the exploit
+   * bind the same abstract name even if an old listener is still alive,
+   * instead of failing with EADDRINUSE. */
   int one = 1;
   setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
-  /* SO_REUSEPORT 是 unix socket 的「接管」开关：没有它，对已绑定的名字再 bind
-   * 会返回 EADDRINUSE（本机 2026-12-12 实测：第二次运行 exploit 后中继没绑上，
-   * relay_up() 一直 DOWN，于是每次都重新打一遍 exploit）。加上它之后，
-   * 重跑 exploit 会直接顶掉旧的监听者。 */
 #ifdef SO_REUSEPORT
   setsockopt(s, SOL_SOCKET, SO_REUSEPORT, &one, sizeof(one));
 #endif
@@ -232,18 +228,6 @@ int hu_sock_init(void) {
   if (listen(s, 8) < 0) {
     close(s);
     return -1;
-  }
-  /* 标记"守护进程活着的最后时刻"：软重启 / 重装 Magisk 时用来判断
-   * 旧中继是否还能用（见 ghostlock.sh 的 relay 新鲜度检查）。 */
-  {
-    char tb[32];
-    int n = snprintf(tb, sizeof(tb), "%ld", (long)time(NULL));
-    int f = open("/data/local/tmp/.ghostlock/.relay_ts", O_WRONLY | O_CREAT | O_TRUNC, 0666);
-    if (n > 0 && f >= 0) {
-      ssize_t w = write(f, tb, (size_t)n);
-      (void)w;
-      close(f);
-    }
   }
   return s;
 }
@@ -526,6 +510,17 @@ int cgroup_escape_self(void) {
   return 0;
 }
 
+/* Only adb shell (uid 2000) and root may drive the relay.  The exploit
+ * redirects SELinux to permissive, so without this check any local app could
+ * connect to @wlz_hu_v3 and get a root shell. */
+static int hu_peer_allowed(int cfd) {
+  struct ucred cr;
+  socklen_t len = sizeof(cr);
+  if (getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cr, &len) != 0 || len != sizeof(cr))
+    return 0;
+  return cr.uid == 0 || cr.uid == 2000;
+}
+
 void hu_sock_pump(int srv_fd) {
   if (srv_fd < 0)
     return;
@@ -533,6 +528,11 @@ void hu_sock_pump(int srv_fd) {
     int cfd = accept(srv_fd, NULL, NULL);
     if (cfd < 0) {
       break;
+    }
+    if (!hu_peer_allowed(cfd)) {
+      dprintf(cfd, "hu: permission denied\n");
+      close(cfd);
+      continue;
     }
     pid_t sess_pid = hkip_safe_fork();
     if (sess_pid == 0) {

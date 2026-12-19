@@ -1,27 +1,35 @@
 # repro/ — 一键复现（OXF-AN00）
 
-## 四模式脚本 ghostlock.sh
+## 多模式脚本 ghostlock.sh
 
 ```bash
 adb push ghostlock.sh /data/local/tmp/
 adb shell chmod 755 /data/local/tmp/ghostlock.sh
 adb shell sh /data/local/tmp/ghostlock.sh          # 交互菜单
 adb shell sh /data/local/tmp/ghostlock.sh 2        # 直接 Magisk 接管
+adb shell sh /data/local/tmp/ghostlock.sh 4        # 启动 Magisk Manager 装的模块
 ```
 
 | 模式 | 命令 | 状态（本机实测） |
 | --- | --- | --- |
-| 1 root shell | `sh ghostlock.sh 1` |  进 root shell |
-| 2 Magisk 接管 | `sh ghostlock.sh 2` |  `31.1:MAGISK:R` + `su -c id` |
-| 3 软重启 | `sh ghostlock.sh 3` | \ |
-| 0 状态 | \ | \ |
-| c 环境自检 | `sh ghostlock.sh check` |  relay / Magisk  一览 |
+| 1 root shell | `sh ghostlock.sh 1` | 进 root shell |
+| 2 Magisk 接管 | `sh ghostlock.sh 2` | `31.1:MAGISK:R` + `su -c id` |
+| 3 软重启 | `sh ghostlock.sh 3` | 框架能重启，但实测模块未能加载（暂不可用） |
+| 0 状态 | `sh ghostlock.sh 0` | relay / Magisk / 模块 / Zygisk / LSPosed / permissive 一览 |
+| 4 启动已安装模块 | `sh ghostlock.sh 4` | Magisk Manager 装的模块生效：执行 post-fs-data/service，Zygisk/LSPosed 启动 |
+| check 环境自检 | `sh ghostlock.sh check` | 依赖文件与设备型号检查 |
 
-为什么没有 KernelSU 与 APatch 的越狱模式：KernelSU 3.3.1 与 APatch 11289 的 `late-load` 都只带
+Windows 用户直接双击 `ghostlock.bat`，支持同样的菜单与 `0/1/2/3/4/check` 参数；
+在 Magisk Manager 安装模块后，选 `4) 启动已安装模块` 即可让模块在 live Magisk 下生效
+（无需重启，内核/root 中继保持）。
+
+`exptry.bat` 是旧版一键 root 流程的遗留脚本，新入口统一用 `ghostlock.bat`。
+
+为什么没有 KernelSU 与 APatch 的接管模式：KernelSU 3.3.1 与 APatch 11289 的 `late-load` 都只带
 **GKI KMI** 的内核模块（`android12-5.10_kernelsu.ko` / `_kernelpatch.ko`），
 本机是华为 vendor `5.10.43`，没有 GKI KMI → 命令静默返回 0 但模块不会加载。
-脚本会检测 `/proc/modules`，把真实结果和两条可行路径（自备 `.ko` / LIO 的
-`load_ko_lio` + `KSU_LOAD` 钩子）打印出来，不会假装成功。
+因此这两个模式已从 `ghostlock.sh` 移除；exploit 侧仍保留 `KSU_LOAD=1` 的
+`load_ko_lio` 钩子，自备设备专用 `.ko` 时可用。
 
 > **重启后请等约 2 分钟再跑**：脚本会自己等 `boot_completed=1` 且
 > `uptime >= 120s`（实测刚开机 ~25s 就触发会 panic 重启）。`SKIP_WAIT=1` 可跳过。
@@ -58,8 +66,8 @@ adb shell -t /data/local/tmp/ghostlock           # 提权并进交互式 root sh
 
 1. **adb 在 PATH**，或设环境变量 `REPRO_ADB=/path/to/adb`。
 2. **设备已开 USB 调试**，USB 连接方式选「传输文件」。
-3. 二进制：本仓库 `repro/bin/` 已带**用本包编译好**的三件套
-   （`cve-2026-43499` / `cve-exp64` / `hu`）。要自己编：
+3. 二进制：本仓库 `repro/bin/` 已带**用本包编译好**的四件套
+   （`cve-2026-43499` / `cve-exp64` / `hu` / `ghostlock`）。要自己编：
 
    ```bash
    cd ../lion-port && NDK=/path/to/android-ndk bash build_oxf_an00.sh
@@ -99,8 +107,8 @@ adb shell "/data/local/tmp/hu -c 'mkdir -p /data/local/tmp/mt; mount -t tmpfs no
    adb shell "/data/local/tmp/hu -c 'sh /data/local/tmp/grant.sh 2000'"
    ```
 
-   Magisk 安装用 `repro/payload` 那套文件（见仓库根 `IonStack-EBG-main/repro/payload`），
-   或用 `一键root.bat`。
+   Magisk 安装用 `repro/payload/`（`magisk-43499-device.sh`、`grant.sh`）和
+   `repro/magisk-payload/`，或用 `ghostlock.bat`。
 
 ## 环境变量
 
@@ -126,7 +134,7 @@ bash run_oxf_an00.sh 2 --perf --no-magisk
 bash run_oxf_an00.sh 1 --no-reboot
 ```
 
-Windows 用户直接双击 `一键root.bat`。
+Windows 用户直接双击 `ghostlock.bat`。
 
 ## 脚本
 
@@ -136,8 +144,9 @@ Windows 用户直接双击 `一键root.bat`。
 | `run_oxf_an00_ebg.sh` | 上游 EBG 风格（detached 提权 + Zygisk 阶段）。detached 在本机未必稳，仅作参考 |
 | `zy0.sh` | 写 magisk setting `zygisk=0`（Magisk 31.1 无内置 Zygisk，需先关掉） |
 | `oc_zygisk.sh` | `stop` → `zygiskd` → `start`。**不推荐**，见 `docs/踩坑记录.md`（Zygisk 必须在 post-fs-data 之前起） |
-| `一键root.bat` | Windows 包装 |
-| `00_check.bat` / `10_root.bat` / `soft_reboot.bat` / `模块加载器.bat` | 辅助 |
+| `ghostlock.bat` | Windows 主入口：与 `ghostlock.sh` 相同的多模式功能（含启动模块） |
+| `exptry.bat` | 旧版一键 root 流程（遗留） |
+| `00_check.bat` / `10_root.bat` / `soft_reboot.bat` | 辅助脚本 |
 
 ## Zygisk / LSPosed
 

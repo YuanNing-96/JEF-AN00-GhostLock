@@ -32,7 +32,7 @@ echo   [i] 命令含特殊字符，改用脚本文件执行
 goto END
 
 :NO_ROOT
-echo   [X] 没有 root，先跑 01_exploit.bat
+echo   [X] 没有 root，先跑 ghostlock.bat
 goto END
 
 :USAGE
@@ -40,7 +40,7 @@ echo 用法: 10_root.bat ^<命令...^>
 echo   例: 10_root.bat id
 echo       10_root.bat ls -la /data/adb
 echo.
-echo 提示: 含 ; ^| ^> 等特殊字符的多条命令，用 模块加载器.bat 或直接把脚本 push 上去跑
+echo 提示: 含 ; ^| ^> 等特殊字符的多条命令，用 ghostlock.bat 或直接把脚本 push 上去跑
 
 :END
 echo.

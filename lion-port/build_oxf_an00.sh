@@ -20,12 +20,23 @@ export MSYS2_ARG_CONV_EXCL='*'
 
 NDK="${NDK:-${ANDROID_NDK_HOME:-}}"
 if [ -z "${NDK}" ] || [ ! -d "${NDK}" ]; then
-  for c in "$HOME"/Android/Sdk/ndk/* /opt/android-ndk* /c/android-ndk*; do
+  for c in "$HOME"/Android/Sdk/ndk/* "$HOME"/AppData/Local/Android/Sdk/ndk/* \
+           /opt/android-ndk* /c/android-ndk*; do
     [ -d "$c" ] && NDK="$c" && break
   done
 fi
 [ -d "${NDK:-}" ] || { echo "!! NDK not found: export NDK=/path/to/android-ndk"; exit 1; }
 echo "NDK=$NDK"
+
+PY=""
+for c in "${PYTHON:-}" python3 python; do
+  [ -n "$c" ] || continue
+  if "$c" -c 'import sys; sys.exit(0 if sys.version_info[0] == 3 else 1)' >/dev/null 2>&1; then
+    PY="$c"
+    break
+  fi
+done
+[ -n "$PY" ] || { echo "!! python3 not found: export PYTHON=/path/to/python3"; exit 1; }
 
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*) HOST=windows-x86_64; SUF=.cmd ;;
@@ -64,7 +75,7 @@ echo "[1/5] exp64 (static, $T)"
 echo "[2/5] fix_tls (PT_TLS align -> 64)"
 if [ -n "$FIXTLS" ]; then
   echo "       using $FIXTLS"
-  python "$FIXTLS" build/embed/cve_exp64_arm64 \
+  "$PY" "$FIXTLS" build/embed/cve_exp64_arm64 \
     || { echo "!! fix_tls failed (python3 required)"; exit 1; }
 else
   echo "  !! tools/fix_tls.py not found -- exp64 will be REJECTED by Bionic"
@@ -117,6 +128,28 @@ echo
 echo "repro/bin/:"
 ls -l "$RB"
 echo
+# Windows 下 Python 是原生程序，不能直接吃 MSYS 路径
+CC_PY="$CC"
+if command -v cygpath >/dev/null 2>&1; then
+  CC_PY="$(cygpath -m "$CC")"
+fi
 echo "自检（推荐）:"
-echo "  python ../tools/verify_offsets.py --build-dir . --binary \"$OUT/cve-2026-43499\""
+echo "  $PY ../tools/verify_offsets.py --target-h src/targets/$T/target.h \\"
+echo "      --clang \"$CC_PY\" --build-dir . --binary \"$OUT/cve-2026-43499\" --binary \"$OUT/ghostlock\""
+echo "  $PY ../tools/check_ghostlock_blobs.py ../repro/bin"
 echo "注意：exp64 已 .incbin 进 cve-2026-43499，改 exp64 后必须重跑本脚本。"
+echo
+if [ -f ../tools/check_ghostlock_blobs.py ]; then
+  echo "[verify] ghostlock 内嵌载荷一致性:"
+  "$PY" ../tools/check_ghostlock_blobs.py ../repro/bin || exit 1
+fi
+if [ -f ../tools/verify_offsets.py ]; then
+  echo "[verify] 偏移/预处理/二进制自检:"
+  "$PY" ../tools/verify_offsets.py --target-h "src/targets/$T/target.h" \
+    --clang "$CC_PY" --build-dir . \
+    --binary "$OUT/cve-2026-43499" --binary "$OUT/ghostlock" || exit 1
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+  echo "[sha256]"
+  (cd "$RB" && sha256sum cve-2026-43499 cve-exp64 hu ghostlock)
+fi
