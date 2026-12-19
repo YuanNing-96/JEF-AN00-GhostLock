@@ -1,9 +1,0 @@
-[oneclick] 2026/12/12 周六 15:54:37.65  ROUNDS=3 MOD=
-============================================================
-        一键 root + Magisk   OXF-AN00 / CVE-2026-43499 (5.10.43 / HarmonyOS 4.2.x)
-============================================================
-  日志文件: C:\Users\34088\world\exptests\oxf-an00-port-main\repro\logs\oneclick_691528861.log
-C:\Users\34088\world\exptests\oxf-an00-port-main\repro\bin\hu: 1 file pushed, 0 skipped. 30.0 MB/s (15664 bytes in 0.000s)
-  [i] 检测到已有 root 通道（relay 还活着），跳过提权
----------- [阶段2] 安装 Magisk ----------
-  [X] 缺少 payload
