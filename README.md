@@ -13,9 +13,11 @@
 
 1. 添加 `adb` 命令至系统PATH
 
-2. 在Release页面下载 `oxf-an00-onefile.exe` 并运行
+2. 在Release页面下载 `oxf-an00-onefile.exe`
 
-3. 按照你的想法填入功能序号即可
+3. 打开手机，开发者选项 `允许仅充电进行调试` ，插上电脑，点击 `仅充电`
+
+4. 打开 `oxf-an00-onefile.exe` 按照你的想法填入功能序号即可
 
 ---
 
