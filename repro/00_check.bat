@@ -1,52 +1,52 @@
 @echo off
-chcp 65001 >nul 2>&1
-title ÁéØÂ¢ÉÊ£ÄÊü• - OXF-AN00
+chcp 936 >nul 2>&1
+title ª∑æ≥ºÏ≤È - OXF-AN00
 cd /d "%~dp0"
 if not defined REPRO_ADB set "REPRO_ADB=adb"
 set "ADB=%REPRO_ADB%"
 if not exist "%ADB%" set "ADB=%REPRO_ADB%"
 
 echo ============================================================
-echo        ÁéØÂ¢ÉÊ£ÄÊü•   OXF-AN00 / CVE-2026-43499
+echo        ª∑æ≥ºÏ≤È   OXF-AN00 / CVE-2026-43499
 echo ============================================================
 echo.
 echo   adb: %ADB%
 
 rem payload
 echo   --- payload ---
-if exist "%~dp0bin\cve-2026-43499" (echo       cve-2026-43499  OK) else (echo       cve-2026-43499  Áº∫Â§±!)
-if exist "%~dp0bin\hu" (echo       hu              OK) else (echo       hu              Áº∫Â§±!)
-if exist "%~dp0bin\ghostlock" (echo       ghostlock       OK) else (echo       ghostlock       Áº∫Â§±!)
-if exist "%~dp0ghostlock.sh" (echo       ghostlock.sh    OK) else (echo       ghostlock.sh    Áº∫Â§±!)
-if exist "%~dp0magisk-payload\arm64-v8a\magisk" (echo       magisk payload  OK) else (echo       magisk payload  Áº∫Â§±!)
-if exist "%~dp0payload\magisk-43499-device.sh" (echo       setup.sh        OK) else (echo       setup.sh        Áº∫Â§±!)
-if exist "%~dp0Magisk-31.1.apk" (echo       Magisk APK      OK) else (echo       Magisk APK      Áº∫Â§±ÔºàÂèØÈÄâÔºâ)
+if exist "%~dp0bin\cve-2026-43499" (echo       cve-2026-43499  OK) else (echo       cve-2026-43499  »± ß!)
+if exist "%~dp0bin\hu" (echo       hu              OK) else (echo       hu              »± ß!)
+if exist "%~dp0bin\ghostlock" (echo       ghostlock       OK) else (echo       ghostlock       »± ß!)
+if exist "%~dp0ghostlock.sh" (echo       ghostlock.sh    OK) else (echo       ghostlock.sh    »± ß!)
+if exist "%~dp0magisk-payload\arm64-v8a\magisk" (echo       magisk payload  OK) else (echo       magisk payload  »± ß!)
+if exist "%~dp0payload\magisk-43499-device.sh" (echo       setup.sh        OK) else (echo       setup.sh        »± ß!)
+if exist "%~dp0Magisk-31.1.apk" (echo       Magisk APK      OK) else (echo       Magisk APK      »± ß£®ø…—°£©)
 echo.
 
-rem ËÆæÂ§á
-echo   --- ËÆæÂ§á ---
+rem …Ë±∏
+echo   --- …Ë±∏ ---
 %ADB% shell getprop ro.serialno <nul > "%TEMP%\r_s.txt" 2>nul
 set "SERIAL="
 set /p SERIAL=<"%TEMP%\r_s.txt"
 if "%SERIAL%"=="" (
-  echo       ËÆæÂ§á: Êú™ËøûÊé•
+  echo       …Ë±∏: Œ¥¡¨Ω”
   echo.
-  echo   Ê£ÄÊü•: Êï∞ÊçÆÁ∫ø / adb devices
+  echo   ºÏ≤È:  ˝æ›œﬂ / adb devices
   pause
   exit /b 1
 )
-echo       ËÆæÂ§á: %SERIAL%
+echo       …Ë±∏: %SERIAL%
 %ADB% shell cat /proc/uptime <nul > "%TEMP%\r_u.txt" 2>nul
 set "UP="
 set /p UP=<"%TEMP%\r_u.txt"
-echo       ÂÜÖÊ†∏: %UP%
+echo       ƒ⁄∫À: %UP%
 %ADB% shell getprop sys.boot_completed <nul > "%TEMP%\r_bc.txt" 2>nul
 set "BC="
 set /p BC=<"%TEMP%\r_bc.txt"
-echo       ÂêØÂä®: %BC%
+echo       ∆Ù∂Ø: %BC%
 
 echo.
-echo   --- ÊùÉÈôê ---
+echo   --- »®œﬁ ---
 %ADB% shell su -c id <nul > "%TEMP%\r_id.txt" 2>nul
 findstr /c:"uid=0" "%TEMP%\r_id.txt" >nul 2>&1
 if not errorlevel 1 (
@@ -55,32 +55,32 @@ if not errorlevel 1 (
 )
 %ADB% shell /data/local/tmp/hu -c id <nul > "%TEMP%\r_id.txt" 2>nul
 findstr /c:"uid=0" "%TEMP%\r_id.txt" >nul 2>&1
-if not errorlevel 1 (echo       root  : OK ^(hu^)) else (echo       root  : Êó† -^> ghostlock.bat Êàñ ghostlock.sh 1)
+if not errorlevel 1 (echo       root  : OK ^(hu^)) else (echo       root  : Œﬁ -^> ghostlock.bat ªÚ ghostlock.sh 1)
 
 :CHK_MAGISK
 %ADB% shell su -c magisk -v <nul > "%TEMP%\r_mv.txt" 2>nul
 set "MV="
 set /p MV=<"%TEMP%\r_mv.txt"
 if "%MV%"=="" (
-  echo       Magisk: Êú™Âä†ËΩΩ -^> ghostlock.bat Êàñ ghostlock.sh 2
+  echo       Magisk: Œ¥º”‘ÿ -^> ghostlock.bat ªÚ ghostlock.sh 2
 ) else (
   echo       Magisk: %MV%
   %ADB% shell su -c magisk --sqlite "SELECT * FROM settings" <nul > "%TEMP%\r_st.txt" 2>nul
   findstr /c:"zygisk|value=1" "%TEMP%\r_st.txt" >nul 2>&1
-  if errorlevel 1 (echo       Zygisk: Êú™ÂêØÁî®) else (echo       Zygisk: Â∑≤ÂêØÁî®)
+  if errorlevel 1 (echo       Zygisk: Œ¥∆Ù”√) else (echo       Zygisk: “—∆Ù”√)
   %ADB% shell su -c ls /data/adb/modules <nul > "%TEMP%\r_mod.txt" 2>nul
   set "MODS="
   set /p MODS=<"%TEMP%\r_mod.txt"
-  if "%MODS%"=="" (echo       Ê®°Âùó  : Êó†) else (echo       Ê®°Âùó  : %MODS%)
+  if "%MODS%"=="" (echo       ƒ£øÈ  : Œﬁ) else (echo       ƒ£øÈ  : %MODS%)
 )
 
 echo.
-echo   --- ËøõÁ®ã ---
+echo   --- Ω¯≥Ã ---
 %ADB% shell ps -A <nul > "%TEMP%\r_ps.txt" 2>nul
 findstr /c:"magiskd" "%TEMP%\r_ps.txt" >nul 2>&1
-if errorlevel 1 (echo       magiskd: Êú™ËøêË°å) else (echo       magiskd: ËøêË°å‰∏≠)
+if errorlevel 1 (echo       magiskd: Œ¥‘À––) else (echo       magiskd: ‘À––÷–)
 findstr /c:"lspd" "%TEMP%\r_ps.txt" >nul 2>&1
-if errorlevel 1 (echo       lspd   : Êú™ËøêË°å) else (echo       lspd   : ËøêË°å‰∏≠)
+if errorlevel 1 (echo       lspd   : Œ¥‘À––) else (echo       lspd   : ‘À––÷–)
 echo ============================================================
 pause
 exit /b 0

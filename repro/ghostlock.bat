@@ -1,5 +1,5 @@
 @echo off
-chcp 65001 >nul 2>&1
+chcp 936 >nul 2>&1
 setlocal EnableExtensions
 title GhostLock - OXF-AN00
 
@@ -14,7 +14,7 @@ set "MAGISK_DIR=/data/local/tmp/magisk-adb"
 set "TMPF=%TEMP%\ghostlock_bat.tmp"
 set "ARG2=%~2"
 
-rem ---------------------------------------------------------------- å‚æ•° ------
+rem ---------------------------------------------------------------- ²ÎÊı ------
 if "%~1"=="" goto MAIN_MENU
 set "P1=%~1"
 if /i "%P1%"=="0" goto ACT_STATUS
@@ -35,11 +35,11 @@ if /i "%P1%"=="selfcheck" goto ACT_CHECK
 if /i "%P1%"=="-h" goto ACT_HELP
 if /i "%P1%"=="--help" goto ACT_HELP
 if /i "%P1%"=="help" goto ACT_HELP
-echo [X] æ— æ•ˆå‚æ•°: %P1%
+echo [X] ÎŞĞ§²ÎÊı: %P1%
 call :USAGE
 goto FINISH_FAIL
 
-rem ---------------------------------------------------------------- èœå• ------
+rem ---------------------------------------------------------------- ²Ëµ¥ ------
 :MAIN_MENU
 call :PREPARE
 if errorlevel 1 goto FINISH_FAIL
@@ -47,14 +47,14 @@ if errorlevel 1 goto FINISH_FAIL
 echo.
 echo ======== ghostlock.bat / OXF-AN00 ========
 echo   1^) root shell
-echo   2^) Magisk æ¥ç®¡ root
-echo   3^) è½¯é‡å¯ï¼ˆåªé‡å¯æ¡†æ¶ï¼Œå†…æ ¸ä¸é‡å¯ï¼‰
-echo   4^) å¯åŠ¨å·²å®‰è£…æ¨¡å—ï¼ˆMagisk Manager è£…çš„æ¨¡å—ï¼‰
-echo   0^) çŠ¶æ€
-echo   c^) ç¯å¢ƒè‡ªæ£€
-echo   q^) é€€å‡º
+echo   2^) Magisk ½Ó¹Ü root
+echo   3^) ÈíÖØÆô£¨Ö»ÖØÆô¿ò¼Ü£¬ÄÚºË²»ÖØÆô£©
+echo   4^) Æô¶¯ÒÑ°²×°Ä£¿é£¨Magisk Manager ×°µÄÄ£¿é£©
+echo   0^) ×´Ì¬
+echo   c^) »·¾³×Ô¼ì
+echo   q^) ÍË³ö
 set "SEL="
-set /p "SEL=é€‰æ‹©: "
+set /p "SEL=Ñ¡Ôñ: "
 if not defined SEL goto MENU_LOOP
 if /i "%SEL%"=="1" goto M_SHELL
 if /i "%SEL%"=="shell" goto M_SHELL
@@ -70,7 +70,7 @@ if /i "%SEL%"=="c" goto M_CHECK
 if /i "%SEL%"=="check" goto M_CHECK
 if /i "%SEL%"=="q" goto FINISH
 if /i "%SEL%"=="exit" goto FINISH
-echo æ— æ•ˆé€‰æ‹©
+echo ÎŞĞ§Ñ¡Ôñ
 goto MENU_LOOP
 
 :M_SHELL
@@ -78,7 +78,7 @@ call :DO_SHELL
 goto MENU_LOOP
 :M_MAGISK
 set "ARG2="
-set /p "ARG2=æœ¬åœ°æ¨¡å— zip è·¯å¾„ï¼Œå¯ç•™ç©ºå›è½¦: "
+set /p "ARG2=±¾µØÄ£¿é zip Â·¾¶£¬¿ÉÁô¿Õ»Ø³µ: "
 call :DO_MAGISK
 set "ARG2="
 goto MENU_LOOP
@@ -95,7 +95,7 @@ goto MENU_LOOP
 call :DO_CHECK
 goto MENU_LOOP
 
-rem ---------------------------------------------------------------- ç›´æ¥æ¨¡å¼ --
+rem ---------------------------------------------------------------- Ö±½ÓÄ£Ê½ --
 :ACT_STATUS
 call :PREPARE
 if errorlevel 1 goto FINISH_FAIL
@@ -130,20 +130,20 @@ goto FINISH
 call :USAGE
 goto FINISH
 
-rem ---------------------------------------------------------------- å‡†å¤‡ ------
+rem ---------------------------------------------------------------- ×¼±¸ ------
 :PREPARE
 %ADB% get-state >nul 2>&1
 if errorlevel 1 (
-  echo [X] adb çœ‹ä¸åˆ°è®¾å¤‡ï¼Œè¯·æ£€æŸ¥æ•°æ®çº¿å’Œ USB è°ƒè¯•æˆæƒ
+  echo [X] adb ¿´²»µ½Éè±¸£¬Çë¼ì²éÊı¾İÏßºÍ USB µ÷ÊÔÊÚÈ¨
   exit /b 1
 )
 if not exist "%~dp0bin\ghostlock" (
-  echo [X] ç¼ºå°‘ %~dp0bin\ghostlock
+  echo [X] È±ÉÙ %~dp0bin\ghostlock
   exit /b 1
 )
 %ADB% push "%~dp0bin\ghostlock" %GL% >nul 2>&1
 if errorlevel 1 (
-  echo [X] æ¨é€ ghostlock å¤±è´¥
+  echo [X] ÍÆËÍ ghostlock Ê§°Ü
   exit /b 1
 )
 if exist "%~dp0bin\hu" %ADB% push "%~dp0bin\hu" %HU_D% >nul 2>&1
@@ -155,14 +155,14 @@ exit /b 0
 %ADB% shell "test -f %MAGISK_DIR%/setup.sh && test -x %MAGISK_DIR%/busybox" >nul 2>&1
 if not errorlevel 1 exit /b 0
 if not exist "%~dp0magisk-payload\arm64-v8a\magisk" (
-  echo [X] ç¼ºå°‘ Magisk payload: %~dp0magisk-payload
+  echo [X] È±ÉÙ Magisk payload: %~dp0magisk-payload
   exit /b 1
 )
 if not exist "%~dp0payload\magisk-43499-device.sh" (
-  echo [X] ç¼ºå°‘ %~dp0payload\magisk-43499-device.sh
+  echo [X] È±ÉÙ %~dp0payload\magisk-43499-device.sh
   exit /b 1
 )
-echo [*] æ¨é€ Magisk payload åˆ°è®¾å¤‡...
+echo [*] ÍÆËÍ Magisk payload µ½Éè±¸...
 %ADB% shell "mkdir -p %MAGISK_DIR%/assets" >nul 2>&1
 for %%f in (magisk magisk32 magiskboot magiskinit magiskpolicy busybox) do %ADB% push "%~dp0magisk-payload\arm64-v8a\%%f" "%MAGISK_DIR%/%%f" >nul 2>&1
 for %%f in (addon.d.sh app_functions.sh boot_patch.sh module_installer.sh uninstaller.sh util_functions.sh) do %ADB% push "%~dp0magisk-payload\assets\%%f" "%MAGISK_DIR%/assets/%%f" >nul 2>&1
@@ -170,7 +170,7 @@ for %%f in (addon.d.sh app_functions.sh boot_patch.sh module_installer.sh uninst
 %ADB% shell "chmod -R 755 %MAGISK_DIR%" >nul 2>&1
 exit /b 0
 
-rem ---------------------------------------------------------------- åŠŸèƒ½ ------
+rem ---------------------------------------------------------------- ¹¦ÄÜ ------
 :DO_STATUS
 %ADB% shell "sh %GL_SH% 0"
 exit /b %errorlevel%
@@ -180,7 +180,7 @@ exit /b %errorlevel%
 exit /b %errorlevel%
 
 :DO_SHELL
-echo [*] è¿›å…¥ root shellï¼Œè¾“å…¥ exit æˆ– Ctrl-D é€€å‡º...
+echo [*] ½øÈë root shell£¬ÊäÈë exit »ò Ctrl-D ÍË³ö...
 %ADB% shell -t sh %GL_SH% 1
 exit /b %errorlevel%
 
@@ -193,7 +193,7 @@ if "%ARG2%"=="" goto MAGISK_RUN
 if not exist "%ARG2%" goto MAGISK_DEVZIP
 %ADB% push "%ARG2%" /data/local/tmp/repro_module.zip >nul 2>&1
 if errorlevel 1 (
-  echo [X] æ¨¡å—æ¨é€å¤±è´¥: %ARG2%
+  echo [X] Ä£¿éÍÆËÍÊ§°Ü: %ARG2%
   exit /b 1
 )
 set "DEVZIP=/data/local/tmp/repro_module.zip"
@@ -219,24 +219,24 @@ if errorlevel 1 exit /b 1
 exit /b %errorlevel%
 
 :USAGE
-echo ghostlock.bat â€” OXF-AN00 å¤šæ¨¡å¼å…¥å£
+echo ghostlock.bat ¡ª OXF-AN00 ¶àÄ£Ê½Èë¿Ú
 echo.
-echo   ghostlock.bat                äº¤äº’èœå•
-echo   ghostlock.bat 0              çŠ¶æ€
+echo   ghostlock.bat                ½»»¥²Ëµ¥
+echo   ghostlock.bat 0              ×´Ì¬
 echo   ghostlock.bat 1              root shell
-echo   ghostlock.bat 2 [zip]        Magisk æ¥ç®¡ rootï¼Œå¯å¸¦æœ¬åœ°æ¨¡å— zip
-echo   ghostlock.bat 3              è½¯é‡å¯ï¼Œåªé‡å¯æ¡†æ¶
-echo   ghostlock.bat 4              å¯åŠ¨å·²å®‰è£…æ¨¡å—ï¼ŒMagisk Manager è£…çš„æ¨¡å—
-echo   ghostlock.bat check          ç¯å¢ƒè‡ªæ£€
+echo   ghostlock.bat 2 [zip]        Magisk ½Ó¹Ü root£¬¿É´ø±¾µØÄ£¿é zip
+echo   ghostlock.bat 3              ÈíÖØÆô£¬Ö»ÖØÆô¿ò¼Ü
+echo   ghostlock.bat 4              Æô¶¯ÒÑ°²×°Ä£¿é£¬Magisk Manager ×°µÄÄ£¿é
+echo   ghostlock.bat check          »·¾³×Ô¼ì
 echo.
-echo ç¯å¢ƒå˜é‡:
-echo   REPRO_ADB                     adb è·¯å¾„ï¼Œé»˜è®¤ adb
+echo »·¾³±äÁ¿:
+echo   REPRO_ADB                     adb Â·¾¶£¬Ä¬ÈÏ adb
 exit /b 0
 
-rem ---------------------------------------------------------------- ç»“æŸ ------
+rem ---------------------------------------------------------------- ½áÊø ------
 :FINISH
 echo.
-rem åŒå‡»è¿è¡Œï¼ˆæ— å‚æ•°ï¼‰æ—¶åœç•™çª—å£ï¼›å¸¦å‚æ•°è°ƒç”¨ä¸æ‰“æ‰°
+rem Ë«»÷ÔËĞĞ£¨ÎŞ²ÎÊı£©Ê±Í£Áô´°¿Ú£»´ø²ÎÊıµ÷ÓÃ²»´òÈÅ
 if "%~1"=="" pause
 endlocal
 exit /b 0

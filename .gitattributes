@@ -1,3 +1,5 @@
-# Windows 批处理按原样存储（仓库内即 CRLF），保证 ZIP 下载后仍是 CRLF
+# Windows 批处理按原样存储（仓库内即 CRLF + GBK/cp936）。
+# 不能存成 UTF-8：cmd.exe 在 chcp 65001 下解析多字节字符后 goto/call 的
+# 文件位置会错位，菜单/脚本会出现半行被当成命令执行（如 '状态' is not recognized）。
 *.bat -text
 *.cmd -text

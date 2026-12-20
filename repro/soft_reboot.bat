@@ -1,6 +1,6 @@
 @echo off
-chcp 65001 >nul 2>&1
-title è½¯é‡å¯ - OXF-AN00
+chcp 936 >nul 2>&1
+title ÈíÖØÆô - OXF-AN00
 cd /d "%~dp0"
 
 if not defined REPRO_ADB set "REPRO_ADB=adb"
@@ -8,19 +8,19 @@ set "ADB=%REPRO_ADB%"
 if not exist "%ADB%" set "ADB=%REPRO_ADB%"
 
 echo ============================================================
-echo   è½¯é‡å¯ï¼ˆåªé‡å¯æ¡†æ¶ï¼ŒMagisk ä¸ä¼šä¸¢ï¼‰
-echo   å±å¹•ä¼šé»‘ä¸€ä¸‹ï¼Œå¤§çº¦ 20-40 ç§’
+echo   ÈíÖØÆô£¨Ö»ÖØÆô¿ò¼Ü£¬Magisk ²»»á¶ª£©
+echo   ÆÁÄ»»áºÚÒ»ÏÂ£¬´óÔ¼ 20-40 Ãë
 echo ============================================================
 echo.
 
-rem è®°å½•å†…æ ¸ uptimeï¼ˆåˆ¤æ®ï¼šè½¯é‡å¯å‰åä¸å½’é›¶ï¼‰
+rem ¼ÇÂ¼ÄÚºË uptime£¨ÅĞ¾İ£ºÈíÖØÆôÇ°ºó²»¹éÁã£©
 %ADB% shell cat /proc/uptime <nul > "%TEMP%\repro_up1.txt" 2>nul
 set "UP1="
 set /p UP1=<"%TEMP%\repro_up1.txt"
-echo   é‡å¯å‰å†…æ ¸è¿è¡Œ: %UP1%
+echo   ÖØÆôÇ°ÄÚºËÔËĞĞ: %UP1%
 echo.
 
-echo   æ‰§è¡Œè½¯é‡å¯ï¼ˆç­‰ä»·äº ghostlock.sh 3ï¼‰...
+echo   Ö´ĞĞÈíÖØÆô£¨µÈ¼ÛÓÚ ghostlock.sh 3£©...
 %ADB% shell su -c setprop sys.boot_completed 0 <nul >nul 2>&1
 %ADB% shell su -c stop <nul >nul 2>&1
 ping -n 2 127.0.0.1 >nul
@@ -30,26 +30,26 @@ ping -n 2 127.0.0.1 >nul
 :CHECK
 echo.
 echo ============================================================
-echo   æ£€æŸ¥ç»“æœ
+echo   ¼ì²é½á¹û
 echo ============================================================
 %ADB% shell cat /proc/uptime <nul > "%TEMP%\repro_up2.txt" 2>nul
 set "UP2="
 set /p UP2=<"%TEMP%\repro_up2.txt"
-echo   é‡å¯åå†…æ ¸è¿è¡Œ: %UP2%
-echo   ï¼ˆæ•°å€¼ä¸å½’é›¶ = ç¡®å®æ˜¯è½¯é‡å¯ï¼Œå†…æ ¸æ²¡é‡å¯ï¼‰
+echo   ÖØÆôºóÄÚºËÔËĞĞ: %UP2%
+echo   £¨ÊıÖµ²»¹éÁã = È·ÊµÊÇÈíÖØÆô£¬ÄÚºËÃ»ÖØÆô£©
 echo.
 %ADB% shell su -c magisk -v <nul > "%TEMP%\repro_mv.txt" 2>nul
 set "MV="
 set /p MV=<"%TEMP%\repro_mv.txt"
-if "%MV%"=="" (echo   Magisk : æœªåŠ è½½) else (echo   Magisk : %MV%)
+if "%MV%"=="" (echo   Magisk : Î´¼ÓÔØ) else (echo   Magisk : %MV%)
 %ADB% shell ps -A <nul > "%TEMP%\repro_ps.txt" 2>nul
 findstr /c:"magiskd" "%TEMP%\repro_ps.txt" >nul 2>&1
-if errorlevel 1 (echo   magiskd: æœªè¿è¡Œ) else (echo   magiskd: è¿è¡Œä¸­)
+if errorlevel 1 (echo   magiskd: Î´ÔËĞĞ) else (echo   magiskd: ÔËĞĞÖĞ)
 findstr /c:"lspd" "%TEMP%\repro_ps.txt" >nul 2>&1
-if errorlevel 1 (echo   lspd   : æœªè¿è¡Œ) else (echo   lspd   : è¿è¡Œä¸­)
+if errorlevel 1 (echo   lspd   : Î´ÔËĞĞ) else (echo   lspd   : ÔËĞĞÖĞ)
 echo.
 %ADB% shell su -c id <nul 2>&1 | findstr /c:"uid=0"
 echo.
-echo   å®Œæˆã€‚
+echo   Íê³É¡£
 pause
 exit /b 0
