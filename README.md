@@ -15,6 +15,15 @@
 
 2. 按照你的想法填入功能序号即可
 
+---
+
+## ❤️ 支持作者
+
+所有项目由个人业余维护。如果它帮到了你，欢迎通过爱发电支持我，用于覆盖开发成本：
+
+[![爱发电](https://img.shields.io/badge/爱发电-支持作者-946ce6?style=flat-square)](https://afdian.com/a/classier661)
+
+👉 https://afdian.com/a/classier661
 
 ## 0. 大量尝试下的结论
 
