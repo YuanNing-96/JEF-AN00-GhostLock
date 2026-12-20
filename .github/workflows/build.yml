@@ -144,15 +144,16 @@ jobs:
             repro/bin/SHA256SUMS.exe
           )
 
-          notes=$(printf \
-            'OXF-AN00 四功能构建（commit %s）\n\n' \
-            "${SHA::7}")
-          notes+=$(printf \
-            '- Android: oxf-an00-onefile（AArch64 单文件，自解压，1/2/3/4 四功能）\n')
-          notes+=$(printf \
-            '- Windows: oxf-an00-onefile.exe（内嵌 onefile，用系统 adb push + 执行）\n\n')
-          notes+=$(printf \
-            '校验: 见 SHA256SUMS / SHA256SUMS.exe\n\n仅限安全研究与自有设备测试。')
+          notes=$(cat <<EOF
+          OXF-AN00 四功能构建（commit ${SHA::7}）
+
+          - Android: oxf-an00-onefile（AArch64 单文件，自解压，1/2/3/4 四功能）
+          - Windows: oxf-an00-onefile.exe（内嵌 onefile，用系统 adb push + 执行）
+
+          校验: 见 SHA256SUMS / SHA256SUMS.exe
+          仅限安全研究与自有设备测试。
+          EOF
+          )
 
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release $tag 已存在，追加资源（--clobber 覆盖同名）"
