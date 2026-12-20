@@ -82,6 +82,7 @@ oxf-an00-onefile.exe check    :: 环境自检
 
 - 需要 `adb` 在系统 PATH（本机已装）。若不在，用环境变量指定：`set ADB=C:\path\to\adb.exe`
 - 只需这一个 exe，不用另外 push 任何文件到手机——onefile 已内嵌其中
+- **交互菜单循环**：无参数运行时进入菜单，执行完一个功能会回到主菜单；只有选 `q` 才退出。带参数运行（如 `exe 2`）则执行一次就退出，方便批处理调用
 - 核心 exploit 代码依赖 Linux/Android 内核机制，无法在 Windows 原生运行；exe 只是 adb 驱动器
 
 ## 本地构建（Windows，系统 PATH 有 C++ 工具即可）
@@ -132,11 +133,11 @@ g++ 链接 `launcher.cpp` → `repro/bin/oxf-an00-onefile.exe`。
 
 ## GitHub Actions
 
-推送到 GitHub 后，`.github/workflows/build.yml` 在 `push` / `pull_request` /
-手动触发时：下载并校验官方 NDK r30（SHA-1 固定，带缓存）→ 编译 Android onefile →
-内置自检 → 装 mingw-w64 交叉编译 Windows exe → 校验 exe 内嵌 onefile →
-上传两个 artifact：`android-oxf-an00-onefile-<sha>` 和
-`windows-oxf-an00-onefile-exe-<sha>`（保留 90 天）。
+**仅手动触发**：`.github/workflows/build.yml` 只保留 `workflow_dispatch`，普通
+`git push` 不会再触发构建。手动 Run workflow 时：下载并校验官方 NDK r30
+（SHA-1 固定，带缓存）→ 编译 Android onefile → 内置自检 → 装 mingw-w64 交叉编译
+Windows exe → 校验 exe 内嵌 onefile → 上传两个 artifact：
+`android-oxf-an00-onefile-<sha>` 和 `windows-oxf-an00-onefile-exe-<sha>`（保留 90 天）。
 
 ### 手动运行 + 发布到 Release
 
@@ -147,9 +148,9 @@ g++ 链接 `launcher.cpp` → `repro/bin/oxf-an00-onefile.exe`。
 | `添加到 GitHub Release` | **关** | 开启后把两个产物 + 校验清单发布到 GitHub Release |
 | `Release tag` | 空 | 留空则自动生成 `dev-<short-sha>`；已存在的 tag 会追加/覆盖资源 |
 
-默认关闭时行为与 push 完全一致（只上传 artifact，不动 Release）。只有手动勾选
-"添加到 GitHub Release" 才会创建/更新 Release。`push` / `pull_request` 触发
-永远不会发 Release。
+默认关闭时只上传 artifact、不动 Release。只有勾选"添加到 GitHub Release"
+才会创建/更新 Release。由于 workflow 仅支持手动触发，所有构建都由 Run workflow
+发起。
 
 首次推送：
 

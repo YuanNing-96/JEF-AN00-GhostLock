@@ -1,12 +1,11 @@
 name: build-binaries
 
-# OXF-AN00 自动构建（两个产物）：
+# OXF-AN00 手动构建（两个产物）：
 #   - Android 单文件 oxf-an00-onefile (AArch64 静态 ELF，自解压四功能)
 #   - Windows 启动器 oxf-an00-onefile.exe (内嵌上述 onefile，用 adb push + 执行)
 #   - 内置偏移/预处理/二进制自检 + 内嵌资源一致性校验
+# 仅在 Actions 页面手动 Run workflow 时触发；普通 push 不构建。
 on:
-  push:
-  pull_request:
   workflow_dispatch:
     inputs:
       release:
@@ -124,9 +123,9 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      # 仅在「手动运行」且勾选「添加到 Release」时执行；push/PR 不受影响。
+      # 仅在勾选「添加到 Release」时执行（本 workflow 已只支持手动触发）。
       - name: Publish to GitHub Release
-        if: github.event_name == 'workflow_dispatch' && inputs.release
+        if: inputs.release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}

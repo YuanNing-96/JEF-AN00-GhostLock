@@ -195,49 +195,8 @@ static int exec_remote(const std::wstring &adb, const std::wstring &mode,
   return run_adb(adb, {L"shell", shell_arg});
 }
 
-int wmain(int argc, wchar_t **argv) {
-  set_console_utf8();
-
-  std::wstring arg = argc >= 2 ? argv[1] : L"";
-  if (arg == L"--help" || arg == L"-h" || arg == L"help") {
-    usage();
-    return 0;
-  }
-  if (arg == L"--version") {
-    printf("oxf-an00-onefile.exe 1.0 (OXF-AN00 four-function launcher)\n");
-    return 0;
-  }
-
-  // 无参数：交互菜单
-  if (arg.empty()) {
-    printf(
-        "\n======== oxf-an00-onefile.exe / OXF-AN00 ========\n"
-        "  1) root shell\n"
-        "  2) Magisk 接管 root\n"
-        "  3) 软重启（只重启框架，内核不重启）\n"
-        "  4) 启动已安装模块（Magisk Manager 装的模块）\n"
-        "  0) 状态\n"
-        "  c) 环境自检\n"
-        "  q) 退出\n");
-    printf("选择: ");
-    fflush(stdout);
-    char line[64] = {0};
-    if (!fgets(line, sizeof(line), stdin)) {
-      return 0;
-    }
-    arg.clear();
-    for (const char *p = line; *p; ++p) {
-      if (*p == '\n' || *p == '\r') {
-        break;
-      }
-      arg.push_back((wchar_t)(unsigned char)*p);
-    }
-    if (arg == L"q" || arg == L"Q" || arg == L"exit") {
-      return 0;
-    }
-  }
-
-  // 归一化别名
+// 归一化别名；返回是否合法的模式参数
+static bool normalize_mode(std::wstring &arg) {
   if (arg == L"status") arg = L"0";
   else if (arg == L"shell" || arg == L"root") arg = L"1";
   else if (arg == L"magisk") arg = L"2";
@@ -245,30 +204,107 @@ int wmain(int argc, wchar_t **argv) {
   else if (arg == L"modules" || arg == L"start-modules") arg = L"4";
   else if (arg == L"selfcheck") arg = L"check";
   else if (arg == L"c" || arg == L"C") arg = L"check";
-
   const wchar_t *valid[] = {L"0", L"1", L"2", L"3", L"4", L"check", L"--status"};
-  bool ok_mode = false;
   for (const wchar_t *v : valid) {
-    if (arg == v) { ok_mode = true; break; }
+    if (arg == v) return true;
   }
-  if (!ok_mode) {
-    say("[X] 无效参数。用 --help 查看用法。");
-    return 2;
+  return false;
+}
+
+// 执行一次功能：确保 payload 就绪 → 执行远端。每次重新 push 保证手机上是最新版。
+static int run_once(const std::wstring &adb, const std::wstring &local,
+                    const std::wstring &mode, const std::wstring &zip_arg) {
+  if (!prepare(adb, local)) return 1;
+  return exec_remote(adb, mode == L"--status" ? L"--status" : mode,
+                     mode == L"2" ? zip_arg : L"");
+}
+
+static void print_menu() {
+  printf(
+      "\n======== oxf-an00-onefile.exe / OXF-AN00 ========\n"
+      "  1) root shell\n"
+      "  2) Magisk 接管 root\n"
+      "  3) 软重启（只重启框架，内核不重启）\n"
+      "  4) 启动已安装模块（Magisk Manager 装的模块）\n"
+      "  0) 状态\n"
+      "  c) 环境自检\n"
+      "  q) 退出\n"
+      "--------------------------------------------------\n");
+}
+
+// 从 stdin 读一行，转成宽字符串
+static bool read_line(std::wstring &out) {
+  char line[256] = {0};
+  if (!fgets(line, sizeof(line), stdin)) return false;
+  out.clear();
+  for (const char *p = line; *p; ++p) {
+    if (*p == '\n' || *p == '\r') break;
+    out.push_back((wchar_t)(unsigned char)*p);
+  }
+  return true;
+}
+
+int wmain(int argc, wchar_t **argv) {
+  set_console_utf8();
+
+  std::wstring first = argc >= 2 ? argv[1] : L"";
+  if (first == L"--help" || first == L"-h" || first == L"help") {
+    usage();
+    return 0;
+  }
+  if (first == L"--version") {
+    printf("oxf-an00-onefile.exe 1.0 (OXF-AN00 four-function launcher)\n");
+    return 0;
   }
 
+  // 释放内嵌 onefile（一次即可，临时文件路径按 pid 固定）
   std::wstring local;
-  if (!extract_resource(local)) {
-    return 1;
-  }
+  if (!extract_resource(local)) return 1;
   std::wstring adb = find_adb();
-  if (!prepare(adb, local)) {
+
+  // 命令行带参数：执行一次后退出（保持脚本/批处理调用兼容）
+  if (!first.empty()) {
+    std::wstring arg = first;
+    if (!normalize_mode(arg)) {
+      say("[X] 无效参数。用 --help 查看用法。");
+      DeleteFileW(local.c_str());
+      return 2;
+    }
+    std::wstring zip_arg = argc >= 3 ? argv[2] : L"";
+    int rc = run_once(adb, local, arg, zip_arg);
     DeleteFileW(local.c_str());
-    return 1;
+    return rc;
   }
 
-  std::wstring zip_arg = argc >= 3 ? argv[2] : L"";
-  int rc = exec_remote(adb, arg == L"--status" ? L"--status" : arg,
-                       arg == L"2" ? zip_arg : L"");
+  // 无参数：交互菜单循环，执行完回到菜单，仅 q 退出
+  for (;;) {
+    print_menu();
+    printf("选择: ");
+    fflush(stdout);
+    std::wstring arg;
+    if (!read_line(arg)) break;
+    if (arg.empty()) continue;
+    if (arg == L"q" || arg == L"Q" || arg == L"exit") break;
+
+    if (!normalize_mode(arg)) {
+      say("[X] 无效选择，请重新输入。");
+      continue;
+    }
+
+    std::wstring zip_arg;
+    if (arg == L"2") {
+      printf("模块 zip 路径（直接回车跳过）: ");
+      fflush(stdout);
+      if (!read_line(zip_arg)) break;
+    }
+    run_once(adb, local, arg, zip_arg);
+
+    printf("\n[完成] 按回车键返回主菜单...\n");
+    fflush(stdout);
+    std::wstring dummy;
+    if (!read_line(dummy)) break;
+  }
+
   DeleteFileW(local.c_str());
-  return rc;
+  return 0;
 }
