@@ -1,0 +1,35 @@
+﻿_text = 0xffffffd614680000
+symbol                      live offset     target.h
+selinux_state                 0x3e13ac8    0x3e13ac8  OK
+selinux_avc                   0x3e12280    0x3e12280  OK
+ashmem_misc                   0x3b02ab8    0x3b02ab8  OK
+ashmem_fops                   0x2ed3410    0x2ed3410  OK
+init_task                     0x34947c0    0x34947c0  OK
+init_cred                     0x34a46a0    0x34a46a0  OK
+configfs_read_file             0x5931cc     0x5931cc  OK
+configfs_write_bin_file        0x5940d0     0x5940d0  OK
+noop_llseek                    0x466cf0     0x466cf0  OK
+anon_pipe_buf_ops             0x2e331c8    0x2e331c8  OK
+sysctl_bootid                 0x3e39cdc    0x3e39cdc  OK
+security_hook_heads           0x26209f8    0x26209f8  OK
+cred_jar                      0x3c846d0    0x3c846d0  OK
+mem_section                   0x3dfbc38    0x3dfbc38  OK
+max_pfn                       0x3dfbad0    0x3dfbad0  OK
+memblock                      0x38575e8    0x38575e8  OK
+nfulnl_logger                 0x34888d0    0x34888d0  OK
+__per_cpu_offset              0x34835f0    0x34835f0  OK
+__cpu_possible_mask           0x3482e08    0x3482e08  OK
+panic_on_warn                 0x3482de4    0x3482de4  OK
+kmalloc_caches                0x26204d0    0x26204d0  OK
+_sdata                        0x3473000    0x3473000  OK
+__bss_stop                    0x42f00f8    0x42f00f8  OK
+hkip_uid_root_bits            0x42b0000    0x42b0000  OK
+hkip_gid_root_bits            0x42b1000    0x42b1000  OK
+
+  ok &ashmem_misc.fops == ashmem_misc+0x10
+  ok random_table[4].data == random_table+0x108
+  ok worker_thread anchor
+  ok rcu_gp_kthread anchor
+  ok slide caller == worker_thread+0x590
+
+ALL OFFSETS MATCH LIVE KERNEL

@@ -1,0 +1,103 @@
+name: build-android-binaries
+
+# OXF-AN00 GhostLock 四件套的自动构建：
+#   - ubuntu-latest 上下载官方 NDK r30 (30.0.16248370)
+#   - 编译 cve-2026-43499 / cve-exp64 / hu / ghostlock (AArch64)
+#   - 跑偏移 / 预处理 / 二进制三层自检 + 内嵌载荷一致性校验
+#   - 上传 artifacts 并生成 SHA256SUMS
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '可选：发布 tag（用于 artifact 命名）'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  NDK_REV: "30.0.16248370"
+  NDK_ZIP: "android-ndk-r30-linux.zip"
+  NDK_SHA256: "5107f898313790e449e87eee2183d9a20602dee9"
+  TARGET: "OXF-AN00"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache NDK r30
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/android-ndk-r30
+          key: ndk-${{ env.NDK_REV }}-linux
+
+      - name: Download & verify NDK r30
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          echo "Downloading $NDK_ZIP ..."
+          curl -fsSL --retry 3 -o "$NDK_ZIP" \
+            "https://dl.google.com/android/repository/${NDK_ZIP}"
+          echo "$NDK_SHA256  $NDK_ZIP" | sha256sum -c -
+          unzip -q "$NDK_ZIP"
+          rm -f "$NDK_ZIP"
+          test -d "$RUNNER_TEMP/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64"
+
+      - name: Build four binaries
+        run: |
+          set -euo pipefail
+          export NDK="$RUNNER_TEMP/android-ndk-r30"
+          export PYTHON=python3
+          cd lion-port
+          bash build_oxf_an00.sh
+
+      - name: Verify embedded blobs & offsets
+        run: |
+          set -euo pipefail
+          python3 tools/check_ghostlock_blobs.py repro/bin
+          python3 tools/verify_offsets.py \
+            --target-h lion-port/src/targets/$TARGET/target.h \
+            --clang "$RUNNER_TEMP/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" \
+            --build-dir lion-port \
+            --binary "lion-port/build/$TARGET/bin/cve-2026-43499" \
+            --binary "lion-port/build/$TARGET/bin/ghostlock"
+
+      - name: Check ELF architecture
+        run: |
+          set -euo pipefail
+          for f in cve-2026-43499 cve-exp64 hu ghostlock; do
+            file "repro/bin/$f"
+            readelf -h "repro/bin/$f" | grep -E 'Class:|Machine:'
+          done
+
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd repro/bin
+          sha256sum cve-2026-43499 cve-exp64 hu ghostlock | tee SHA256SUMS
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: oxf-an00-binaries-${{ github.sha }}
+          path: |
+            repro/bin/cve-2026-43499
+            repro/bin/cve-exp64
+            repro/bin/hu
+            repro/bin/ghostlock
+            repro/bin/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90

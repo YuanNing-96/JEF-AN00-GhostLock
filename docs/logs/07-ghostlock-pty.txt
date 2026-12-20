@@ -1,0 +1,24 @@
+﻿* daemon not running; starting now at tcp:5037
+* daemon started successfully
+id
+
+exit
+
+
+
+ghostlock: 本 boot 的 root 中继已在，跳过提权
+
+id
+
+exit
+
+
+
+HWOXF:/ # id
+
+
+uid=0(root) gid=0(root) groups=0(root),1000(system),2000(shell) context=u:r:toolbox:s0
+
+HWOXF:/ # exit
+
+

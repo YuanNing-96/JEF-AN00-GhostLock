@@ -1,0 +1,16 @@
+# 构建中间产物
+lion-port/build/
+out/
+
+# 临时/缓存
+__pycache__/
+*.pyc
+*.o
+*.log
+
+# 备份
+*.bak
+*.bak[0-9]*
+
+# 本地 NDK 解压目录（若放在仓库内）
+android-ndk-*/
