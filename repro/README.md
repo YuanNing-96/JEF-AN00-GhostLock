@@ -31,9 +31,9 @@ Windows 用户直接双击 `ghostlock.bat`，支持同样的菜单与 `0/1/2/3/4
 因此这两个模式已从 `ghostlock.sh` 移除；exploit 侧仍保留 `KSU_LOAD=1` 的
 `load_ko_lio` 钩子，自备设备专用 `.ko` 时可用。
 
-> **重启后请等约 2 分钟再跑**：脚本会自己等 `boot_completed=1` 且
-> `uptime >= 120s`（实测刚开机 ~25s 就触发会 panic 重启）。`SKIP_WAIT=1` 可跳过。
-> 手工直接跑 `ghostlock` 时没有这个保护。
+> **重启后建议等约 2 分钟再跑**（实测刚开机 ~25s 就触发会 panic 重启）。
+> 脚本不再等待：未稳定时只打印一条警告，随后**立即提权**并输出 ghostlock 二进制
+> 的全部日志（`SKIP_WAIT=1` 可关闭这条警告）。手工直接跑 `ghostlock` 时也请注意。
 
 
 ## 最快提取：单文件 ghostlock
@@ -120,7 +120,7 @@ adb shell "/data/local/tmp/hu -c 'mkdir -p /data/local/tmp/mt; mount -t tmpfs no
 | `SYMBOLS` | — | `symbols_*.txt`（`perf_leak` 反算 base 用，可选） |
 | `GHOSTLOCK_BIN` | `/data/local/tmp/ghostlock` | `ghostlock.sh` 用的单文件入口路径 |
 | `MAGISK_DIR` | `/data/local/tmp/magisk-adb` | Magisk payload 目录（`setup.sh` 所在） |
-| `SKIP_WAIT` | `0` | 设为 `1` 跳过 `boot_completed=1 && uptime>=120s` 等待（危险） |
+| `SKIP_WAIT` | `0` | 设为 `1` 不打印开机未稳定的警告（仍然直接提权） |
 | `QUIET` | `0` | 设为 `1` 时 `ghostlock.sh` 只写日志不打印 |
 | `GL_LOG` | `/data/local/tmp/ghostlock.sh.log` | `ghostlock.sh` 日志路径 |
 

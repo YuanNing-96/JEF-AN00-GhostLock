@@ -225,8 +225,9 @@ adb shell sh /data/local/tmp/ghostlock.sh 4    # 启动 Magisk Manager 装的模
 > Windows 用户直接双击 `repro/ghostlock.bat`（或 `ghostlock.bat 0/1/2/3/4/check`），
 > 功能与 `ghostlock.sh` 一致。
 
-> 脚本在提权前会自动等 `sys.boot_completed=1` 且 `uptime >= 120s`
-> （实测刚开机 ~25s 就触发会 panic 重启；`SKIP_WAIT=1` 可跳过）。
+> 脚本不再等 `uptime >= 120s`：无论开机多久都直接提权，未稳定时只打印一条警告
+> （实测刚开机 ~25s 就触发会 panic 重启，建议重启后等约 2 分钟再跑；
+> `SKIP_WAIT=1` 可关闭警告）。提权时会把 `ghostlock` 二进制打印的日志原样输出。
 > 手工直接跑 `ghostlock` 时也请注意这一点。
 
 **方式 C：手工/脚本** —— 等价于上面第 3 步的那条长命令：

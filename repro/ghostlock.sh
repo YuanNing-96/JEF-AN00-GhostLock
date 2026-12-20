@@ -26,7 +26,7 @@
 # 环境变量:
 #   GHOSTLOCK_BIN  ghostlock 路径（默认 /data/local/tmp/ghostlock）
 #   MAGISK_DIR     Magisk payload 目录（默认 /data/local/tmp/magisk-adb）
-#   SKIP_WAIT=1    不等 uptime>=120s（危险：实测刚开机就打会 panic）
+#   SKIP_WAIT=1    不打印开机未稳定的警告（仍然直接提权）
 #   QUIET=1        只写日志不打印
 # =============================================================================
 set -u
@@ -95,22 +95,16 @@ poison_same_boot() {
 shquote() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 
 # 实测：刚开机 ~25s 就触发会 panic 重启；boot_completed=1 且 uptime>=120 稳定。
-wait_boot_settled() {
-  [ "${SKIP_WAIT:-0}" = "1" ] && { log "[*] SKIP_WAIT=1，跳过开机稳定等待"; return 0; }
-  _n=0
-  while [ "$_n" -lt 60 ]; do
-    _bc="$(getprop sys.boot_completed 2>/dev/null)"
-    _up="$(read_up)"
-    case "${_up:-}" in ''|*[!0-9]*) _up=0 ;; esac
-    if [ "$_bc" = "1" ] && [ "$_up" -ge 120 ]; then
-      [ "$_n" -gt 0 ] && log "[*] 系统已稳定（uptime=${_up}s）"
-      return 0
-    fi
-    [ "$_n" -eq 0 ] && log "[*] 等系统稳定（boot_completed=$_bc uptime=${_up}s，目标 >=120s）..."
-    _n=$((_n + 1))
-    sleep 5
-  done
-  warn "等待超时，继续尝试"
+# 现在不等待：无论开机多久都直接提权，未稳定时只打印警告。
+warn_boot_settled() {
+  [ "${SKIP_WAIT:-0}" = "1" ] && return 0
+  _bc="$(getprop sys.boot_completed 2>/dev/null)"
+  _up="$(read_up)"
+  case "${_up:-}" in ''|*[!0-9]*) _up=0 ;; esac
+  if [ "$_bc" = "1" ] && [ "$_up" -ge 120 ]; then
+    return 0
+  fi
+  warn "警告：系统可能尚未稳定（boot_completed=${_bc:-?} uptime=${_up}s，建议 >=120s）；仍直接提权，刚开机就触发可能 panic 重启"
   return 0
 }
 
@@ -125,11 +119,19 @@ ensure_root() {
     warn "本 boot 已不可再打，必须重启：adb reboot 后再运行本脚本"
     exit 3
   fi
-  if [ "${SKIP_WAIT:-0}" != "1" ]; then
-    wait_boot_settled
-  fi
+  warn_boot_settled
   log "[*] 提权中（约 15-40 秒：KASLR → CFI → cred 替换 → hvc3 permissive）..."
-  if ! "$GL" --exploit-only >>"$LOG" 2>&1; then
+  # 输出 ghostlock 二进制提权时打印的全部信息（同时写入日志）
+  local _gt="/data/local/tmp/.gl_root.$$" _grc _line
+  "$GL" --exploit-only >"$_gt" 2>&1
+  _grc=$?
+  if [ -s "$_gt" ]; then
+    while IFS= read -r _line || [ -n "$_line" ]; do
+      log "    $_line"
+    done <"$_gt"
+  fi
+  rm -f "$_gt"
+  if [ "$_grc" -ne 0 ]; then
     warn "提权失败，完整日志见 $LOG"
     die "本轮失败；如提示已污染请重启后再试"
   fi
@@ -450,7 +452,7 @@ ghostlock.sh — OXF-AN00 多模式入口
 环境变量:
   GHOSTLOCK_BIN   默认 /data/local/tmp/ghostlock
   MAGISK_DIR      默认 /data/local/tmp/magisk-adb
-  SKIP_WAIT=1     不等 uptime>=120s（危险）
+  SKIP_WAIT=1     不打印开机未稳定的警告（仍然直接提权）
   QUIET=1         只写日志
 EOF
 }
