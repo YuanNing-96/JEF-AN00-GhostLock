@@ -1,10 +1,9 @@
-name: build-android-binaries
+name: build-binaries
 
-# OXF-AN00 GhostLock 四件套的自动构建：
-#   - ubuntu-latest 上下载官方 NDK r30 (30.0.16248370)
-#   - 编译单一自解压 ELF: oxf-an00-onefile (AArch64)
-#   - 跑偏移 / 预处理 / 二进制三层自检 + 内嵌载荷一致性校验
-#   - 上传 artifacts 并生成 SHA256SUMS
+# OXF-AN00 自动构建（两个产物）：
+#   - Android 单文件 oxf-an00-onefile (AArch64 静态 ELF，自解压四功能)
+#   - Windows 启动器 oxf-an00-onefile.exe (内嵌上述 onefile，用 adb push + 执行)
+#   - 内置偏移/预处理/二进制自检 + 内嵌资源一致性校验
 on:
   push:
   pull_request:
@@ -36,6 +35,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Install mingw-w64 (for Windows exe cross-build)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mingw-w64
+
       - name: Cache NDK r30
         id: ndk-cache
         uses: actions/cache@v4
@@ -56,7 +60,7 @@ jobs:
           rm -f "$NDK_ZIP"
           test -d "$RUNNER_TEMP/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64"
 
-      - name: Build single-file oxf-an00-onefile
+      - name: Build Android single-file oxf-an00-onefile
         # 构建脚本内置：onefile 内嵌资源一致性 + 92 项偏移/预处理/二进制自检
         run: |
           set -euo pipefail
@@ -65,19 +69,51 @@ jobs:
           cd lion-port
           bash build_oxf_an00.sh
 
-      - name: Check ELF architecture (AArch64 static)
+      - name: Check Android ELF architecture
         run: |
           set -euo pipefail
           file repro/bin/oxf-an00-onefile
           readelf -h repro/bin/oxf-an00-onefile | grep -E 'Class:|Machine:|Type:'
-          echo "embedded files:" && strings repro/bin/oxf-an00-onefile | grep -c 'magisk-adb' || true
 
-      - name: Upload single-file artifact
+      - name: Build Windows launcher (cross-compile)
+        env:
+          CXX: x86_64-w64-mingw32-g++
+          OBJCOPY: x86_64-w64-mingw32-objcopy
+          PYTHON: python3
+        run: |
+          set -euo pipefail
+          cd windows-launcher
+          bash build_launcher.sh
+
+      - name: Verify Windows exe embeds onefile
+        run: |
+          set -euo pipefail
+          file repro/bin/oxf-an00-onefile.exe
+          python3 - <<'PY'
+          exe = open('repro/bin/oxf-an00-onefile.exe', 'rb').read()
+          one = open('repro/bin/oxf-an00-onefile', 'rb').read()
+          assert one in exe, 'onefile not embedded in exe'
+          print(f'OK: onefile ({len(one):,} B) embedded in exe ({len(exe):,} B)')
+          PY
+          # exe 的 SHA256（Android onefile 的见 repro/bin/SHA256SUMS）
+          (cd repro/bin && sha256sum oxf-an00-onefile.exe > SHA256SUMS.exe)
+
+      - name: Upload Android artifact
         uses: actions/upload-artifact@v4
         with:
-          name: oxf-an00-onefile-${{ github.sha }}
+          name: android-oxf-an00-onefile-${{ github.sha }}
           path: |
             repro/bin/oxf-an00-onefile
             repro/bin/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-oxf-an00-onefile-exe-${{ github.sha }}
+          path: |
+            repro/bin/oxf-an00-onefile.exe
+            repro/bin/SHA256SUMS.exe
           if-no-files-found: error
           retention-days: 90

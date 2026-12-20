@@ -1,9 +1,18 @@
-# OXF-AN00 构建说明（自包含源码树 · 单文件交付）
+# OXF-AN00 构建说明（自包含源码树）
 
 本目录是 `oxf-an00-port-main`（移植层）与上游 `IonStack-EBG`（公共内核利用源码）
 合并后的**自包含构建仓库**：可直接本地编译，也可推送到 GitHub 由 Actions 自动编译。
 
-## 最终产物：一个文件
+## 最终产物：两个文件，对应 ghostlock.sh 四功能
+
+| 产物 | 平台 | 说明 |
+| --- | --- | --- |
+| `repro/bin/oxf-an00-onefile` | Android (AArch64) | 单文件自解压 ELF，含 1/2/3/4 四功能 |
+| `repro/bin/oxf-an00-onefile.exe` | Windows | 启动器，内嵌上面的 onefile，用系统 adb push + 执行四功能（等价 `ghostlock.bat`） |
+
+四功能 = `ghostlock.sh` 的 **1 root shell / 2 Magisk 接管 / 3 软重启 / 4 启动模块**。
+
+### Android 单文件
 
 `repro/bin/oxf-an00-onefile` —— **单一 AArch64 静态 ELF，开箱即用，自解压**。
 
@@ -53,10 +62,27 @@ adb shell /data/local/tmp/oxf-an00-onefile -c 'id'    # 提权 → 以 root 执�
 **重要**：onefile 不碰 exploit 本体、不碰提权时序，只是把已在本机验证过的
 提权核心 + 脚本 + payload 打包成一个自解压 ELF，可靠性等于手工流程。
 
-## 为什么不是 Windows exe
+## Windows 启动器（oxf-an00-onefile.exe）
 
-核心代码依赖 Linux/Android 内核机制（futex/PI、KASLR、CFI、aarch64 汇编、
-Bionic linker），无法编译成 Windows 原生程序。交付物是 Android 上运行的 ELF。
+`repro/bin/oxf-an00-onefile.exe` 是 Windows 原生程序（C++/MinGW），**内嵌了上面的
+Android onefile**。运行时：释放到临时目录 → 用系统 PATH 的 `adb` push 到手机
+`/data/local/tmp/oxf-an00-onefile` → chmod → 按参数执行对应功能。行为等价于
+`repro/ghostlock.bat`，但不依赖批处理解释器、中文输出更稳。
+
+```bat
+oxf-an00-onefile.exe          :: 交互菜单
+oxf-an00-onefile.exe 1        :: root shell
+oxf-an00-onefile.exe 2        :: Magisk 接管
+oxf-an00-onefile.exe 2 C:\mod.zip  :: Magisk 接管并推送本地模块 zip
+oxf-an00-onefile.exe 3        :: 软重启
+oxf-an00-onefile.exe 4        :: 启动已安装模块
+oxf-an00-onefile.exe 0        :: 状态
+oxf-an00-onefile.exe check    :: 环境自检
+```
+
+- 需要 `adb` 在系统 PATH（本机已装）。若不在，用环境变量指定：`set ADB=C:\path\to\adb.exe`
+- 只需这一个 exe，不用另外 push 任何文件到手机——onefile 已内嵌其中
+- 核心 exploit 代码依赖 Linux/Android 内核机制，无法在 Windows 原生运行；exe 只是 adb 驱动器
 
 ## 本地构建（Windows，系统 PATH 有 C++ 工具即可）
 
@@ -79,8 +105,16 @@ cd lion-port
 NDK=/path/to/android-ndk-r30 bash build_oxf_an00.sh
 ```
 
-## 构建流程（6 步）
+再构建 Windows 启动器（需 g++/objcopy 在 PATH）：
 
+```bash
+cd windows-launcher
+bash build_launcher.sh          # 产出 oxf-an00-onefile.exe 并复制到 repro/bin/
+```
+
+## 构建流程
+
+Android onefile（6 步）：
 1. exp64（静态写原语）→ `fix_tls.py` 修 PT_TLS 对齐
 2. hu（PIE 客户端）
 3. cve-2026-43499（LD_PRELOAD .so，内嵌 exp64）
@@ -88,16 +122,21 @@ NDK=/path/to/android-ndk-r30 bash build_oxf_an00.sh
 5. 打包 16 个资源 → `.incbin` 汇编 + manifest
 6. onefile（静态自解压总入口）→ 最终 `repro/bin/oxf-an00-onefile`
 
+Windows exe：objcopy 把 onefile 转成 `.o`（`_binary_payload_bin_*` 符号）→
+g++ 链接 `launcher.cpp` → `repro/bin/oxf-an00-onefile.exe`。
+
 构建脚本内置三层校验：
 - `check_onefile.py`：onefile 内嵌的 16 个资源与源文件逐字节一致
 - `verify_offsets.py`：92/92 项偏移 + 预处理 must/must_not + 二进制结构
-- 生成 `SHA256SUMS`
+- 生成 `SHA256SUMS`（Android）与 `SHA256SUMS.exe`（Windows，CI 中）
 
 ## GitHub Actions
 
 推送到 GitHub 后，`.github/workflows/build.yml` 在 `push` / `pull_request` /
-手动触发时：下载并校验官方 NDK r30（SHA256 固定，带缓存）→ 编译 → 内置自检 →
-检查 ELF 架构 → 上传单文件 artifact `oxf-an00-onefile-<sha>`（保留 90 天）。
+手动触发时：下载并校验官方 NDK r30（SHA256 固定，带缓存）→ 编译 Android onefile →
+内置自检 → 装 mingw-w64 交叉编译 Windows exe → 校验 exe 内嵌 onefile →
+上传两个 artifact：`android-oxf-an00-onefile-<sha>` 和
+`windows-oxf-an00-onefile-exe-<sha>`（保留 90 天）。
 
 首次推送：
 

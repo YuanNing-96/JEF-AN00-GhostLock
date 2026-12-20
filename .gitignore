@@ -1,6 +1,9 @@
 # 构建中间产物
 lion-port/build/
 out/
+# windows-launcher 的 exe 是中间产物，最终交付在 repro/bin/
+windows-launcher/oxf-an00-onefile.exe
+windows-launcher/payload.bin
 
 # 临时/缓存
 __pycache__/
