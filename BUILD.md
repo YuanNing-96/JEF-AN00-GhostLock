@@ -133,7 +133,7 @@ g++ 链接 `launcher.cpp` → `repro/bin/oxf-an00-onefile.exe`。
 ## GitHub Actions
 
 推送到 GitHub 后，`.github/workflows/build.yml` 在 `push` / `pull_request` /
-手动触发时：下载并校验官方 NDK r30（SHA256 固定，带缓存）→ 编译 Android onefile →
+手动触发时：下载并校验官方 NDK r30（SHA-1 固定，带缓存）→ 编译 Android onefile →
 内置自检 → 装 mingw-w64 交叉编译 Windows exe → 校验 exe 内嵌 onefile →
 上传两个 artifact：`android-oxf-an00-onefile-<sha>` 和
 `windows-oxf-an00-onefile-exe-<sha>`（保留 90 天）。

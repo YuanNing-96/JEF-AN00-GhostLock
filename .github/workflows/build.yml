@@ -20,7 +20,8 @@ permissions:
 env:
   NDK_REV: "30.0.16248370"
   NDK_ZIP: "android-ndk-r30-linux.zip"
-  NDK_SHA256: "5107f898313790e449e87eee2183d9a20602dee9"
+  # repository2-1.xml 的 <checksum> 字段是 SHA-1（40 位 hex），不是 SHA-256
+  NDK_SHA1: "5107f898313790e449e87eee2183d9a20602dee9"
   TARGET: "OXF-AN00"
 
 jobs:
@@ -55,7 +56,7 @@ jobs:
           echo "Downloading $NDK_ZIP ..."
           curl -fsSL --retry 3 -o "$NDK_ZIP" \
             "https://dl.google.com/android/repository/${NDK_ZIP}"
-          echo "$NDK_SHA256  $NDK_ZIP" | sha256sum -c -
+          echo "$NDK_SHA1  $NDK_ZIP" | sha1sum -c -
           unzip -q "$NDK_ZIP"
           rm -f "$NDK_ZIP"
           test -d "$RUNNER_TEMP/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64"
