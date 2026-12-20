@@ -205,7 +205,7 @@ if defined DEVZIP goto MAGISK_RUNZIP
 %ADB% shell sh %GL_SH% 2
 exit /b %errorlevel%
 :MAGISK_RUNZIP
-%ADB% shell sh %GL_SH% 2 %DEVZIP%
+%ADB% shell sh %GL_SH% 2 "%DEVZIP%"
 exit /b %errorlevel%
 
 :DO_REBOOT
@@ -236,6 +236,8 @@ exit /b 0
 rem ---------------------------------------------------------------- 结束 ------
 :FINISH
 echo.
+rem 双击运行（无参数）时停留窗口；带参数调用不打扰
+if "%~1"=="" pause
 endlocal
 exit /b 0
 

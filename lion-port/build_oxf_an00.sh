@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# OXF-AN00 (HONOR V30 / Kirin 990 5G / Linux 5.10.43) 构建脚本
+# OXF-AN00 (HONOR V30 / Kirin 990 4G / Linux 5.10.43) 构建脚本
 #
 # 从上游 IonStack-EBG 的源码树编译出本机型的 exploit 三件套。
 # 用法（在 IonStack-EBG 源码树的 lion-port/ 目录下）：
@@ -151,5 +151,5 @@ if [ -f ../tools/verify_offsets.py ]; then
 fi
 if command -v sha256sum >/dev/null 2>&1; then
   echo "[sha256]"
-  (cd "$RB" && sha256sum cve-2026-43499 cve-exp64 hu ghostlock)
+  (cd "$RB" && sha256sum cve-2026-43499 cve-exp64 hu ghostlock | tee SHA256SUMS)
 fi

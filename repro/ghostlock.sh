@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # =============================================================================
-# ghostlock.sh — OXF-AN00 (HONOR V30 / Kirin 990 5G / 5.10.43) 三模式入口
+# ghostlock.sh — OXF-AN00 (HONOR V30 / Kirin 990 4G / 5.10.43) 多模式入口
 #
 #   boot        0) 状态：本 boot 是否已接管 root / Magisk / 模块状态
 #   功能 1      root shell —— 提权后拿一个 root shell（hu -c / 交互）
@@ -40,6 +40,10 @@ SHELL_UID="$(id -u 2>/dev/null || echo 2000)"
 # ---------------------------------------------------------------- 输出 ------
 log() {
   [ "$QUIET" = "1" ] || printf '%s\n' "$*"
+  printf '%s\n' "$*" >>"$LOG" 2>/dev/null
+}
+out() { # 与 log 相同，但始终打印（状态页用）
+  printf '%s\n' "$*"
   printf '%s\n' "$*" >>"$LOG" 2>/dev/null
 }
 hr() { log "============================================================"; }
@@ -150,42 +154,43 @@ zygote_pids() { pidof zygote64 zygote 2>/dev/null; }
 
 # ---------------------------------------------------------------- 状态 ------
 status() {
+  local _up _v _mods _pend _z
   log ""
   log "---------- 状态 ----------"
-  printf '  %-14s ' "root 中继"; if root_up; then printf 'UP (@wlz_hu_v3)\n'; else printf 'DOWN\n'; fi
-  printf '  %-14s %s\n' "内核" "$(uname -r 2>/dev/null)"
-  printf '  %-14s %s s (软重启不会归零)\n' "uptime" "$(read_up)"
+  root_up && _up=1 || _up=0
+  if [ "$_up" = 1 ]; then out "  root 中继      UP (@wlz_hu_v3)"; else out "  root 中继      DOWN"; fi
+  out "  内核           $(uname -r 2>/dev/null)"
+  out "  uptime         $(read_up) s (软重启不会归零)"
   _v="$(magisk_ver 2>/dev/null)"
   if [ -n "${_v:-}" ]; then
-    printf '  %-14s %s / magiskd %s\n' "Magisk" "$_v" \
-      "$(root_up && pidof magiskd >/dev/null 2>&1 && echo 运行中 || echo 未运行)"
+    out "  Magisk         $_v / magiskd $([ "$_up" = 1 ] && pidof magiskd >/dev/null 2>&1 && echo 运行中 || echo 未运行)"
   else
-    printf '  %-14s 未接管\n' "Magisk"
+    out "  Magisk         未接管"
   fi
-  printf '  %-14s %s\n' "zygote" "$(zygote_pids | tr '\n' ' ')"
-  if root_up; then
+  out "  zygote         $(zygote_pids | tr '\n' ' ')"
+  if [ "$_up" = 1 ]; then
     _mods="$(asroot 'for d in /data/adb/modules/*/; do [ -d "$d" ] || continue; id=$(basename "$d"); [ "$id" = ".core" ] && continue; st=启用; [ -e "$d/disable" ] && st=禁用; [ -e "$d/update" ] && st=待更新; printf "%s(%s) " "$id" "$st"; done' 2>/dev/null | tr -d "\r")"
-    printf '  %-14s %s\n' "已装模块" "${_mods:-（无）}"
+    out "  已装模块       ${_mods:-（无）}"
     _pend="$(asroot 'ls /data/adb/modules_update 2>/dev/null | tr "\n" " "' 2>/dev/null | tr -d "\r")"
-    [ -n "${_pend:-}" ] && printf '  %-14s %s（待功能 4 启动）\n' "待生效" "$_pend"
+    [ -n "${_pend:-}" ] && out "  待生效         $_pend（待功能 4 启动）"
     _z="$(asroot 'for z in $(pidof zygote64 zygote 2>/dev/null); do printf "%s:%s " "$z" "$(grep -ci zygisk /proc/$z/maps 2>/dev/null)"; done' 2>/dev/null | tr -d "\r")"
-    printf '  %-14s %s\n' "Zygisk 注入" "${_z:-（zygote 未运行）}"
+    out "  Zygisk 注入    ${_z:-（zygote 未运行）}"
     if asroot 'pidof lspd >/dev/null 2>&1'; then
-      printf '  %-14s %s\n' "LSPosed" "运行中 (lspd)"
+      out "  LSPosed        运行中 (lspd)"
     else
-      printf '  %-14s %s\n' "LSPosed" "未运行"
+      out "  LSPosed        未运行"
     fi
   else
-    printf '  %-14s %s\n' "已装模块" "未知（无 root 中继）"
+    out "  已装模块       未知（无 root 中继）"
   fi
-  if root_up; then
+  if [ "$_up" = 1 ]; then
     if asroot 'mkdir -p /data/local/tmp/.glm && mount -t tmpfs none /data/local/tmp/.glm 2>/dev/null && echo YES && umount /data/local/tmp/.glm; rmdir /data/local/tmp/.glm 2>/dev/null' 2>/dev/null | grep -q YES; then
-      printf '  %-14s %s\n' "permissive" "有效（mount 通过）"
+      out "  permissive     有效（mount 通过）"
     else
-      printf '  %-14s %s\n' "permissive" "未生效"
+      out "  permissive     未生效"
     fi
   else
-    printf '  %-14s %s\n' "permissive" "未验证（无 root 中继）"
+    out "  permissive     未验证（无 root 中继）"
   fi
   log ""
 }
@@ -290,8 +295,8 @@ soft_reboot() {
   log "    重启前 uptime=${_up0}s"
 
   _m="$(magisktmp 2>/dev/null || true)"
-  _mods_before=0
-  for d in /data/adb/modules_update/*/; do [ -d "$d" ] && _mods_before=$((_mods_before+1)); done
+  _mods_before="$(asroot 'ls -1 /data/adb/modules_update 2>/dev/null | wc -l' 2>/dev/null | tr -d '\r ')"
+  case "${_mods_before:-}" in ''|*[!0-9]*) _mods_before=0 ;; esac
   [ "$_mods_before" -gt 0 ] && log "    检测到 $_mods_before 个待生效模块（modules_update）"
 
   log "[1/5] 停止 zygote（stop）"
@@ -330,12 +335,8 @@ soft_reboot() {
   _v="$(magisk_ver 2>/dev/null)"
   [ -n "${_v:-}" ] && log "    Magisk: $_v / magiskd $(pidof magiskd >/dev/null 2>&1 && echo 运行中 || echo 未运行)" || warn "Magisk 未接管"
 
-  _n=0
-  for d in /data/adb/modules/*/; do
-    [ -d "$d" ] || continue
-    case "$(basename "$d")" in .core|lost+found) continue ;; esac
-    _n=$((_n+1))
-  done
+  _n="$(asroot 'n=0; for d in /data/adb/modules/*/; do [ -d "$d" ] || continue; case "$(basename "$d")" in .core|lost+found) continue ;; esac; n=$((n+1)); done; echo $n' 2>/dev/null | tr -d '\r ')"
+  case "${_n:-}" in ''|*[!0-9]*) _n=0 ;; esac
   log "    已生效模块: $_n 个"
   # 注意：这些检查必须用单引号，$_zz/$_zg 是设备端 shell 展开的变量
   if [ -n "$(zygote_pids)" ]; then
@@ -344,7 +345,7 @@ soft_reboot() {
     if [ "$_zline" -gt 0 ]; then
       log "    Zygisk 注入: zygote64 maps 里 $_zline 段 libzygisk/zygisk"
     else
-      log "    Zygisk 注入: 0 段（未装 Zygisk Next 或未在 post-fs-data 起 zygiskd）"
+      log "    Zygisk 注入: 0 段（Magisk 内置 zygisk 开关为 0，或未装/未启用 Zygisk 模块）"
     fi
   fi
   _ls="$(asroot 'ps -A | grep -w lspd | head -1' 2>/dev/null | tr -d "\r")"

@@ -89,10 +89,6 @@ SYMBOLIC = [
 ]
 
 # ---- 派生值 ----
-DERIVED = {
-    "ASHMEM_MISC_FOPS_OFF": ("ASHMEM_MISC_OFF", 0x10),   # miscdevice.fops @+0x10
-    "_end": ("_end", 0),
-}
 DERIVED_SYMBOL = {
     "DATA_DUMP_LO": "_sdata",
     "DATA_DUMP_HI": "__bss_stop",

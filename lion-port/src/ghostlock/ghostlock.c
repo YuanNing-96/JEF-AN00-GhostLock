@@ -288,21 +288,24 @@ int main(int argc, char **argv) {
     return up ? 0 : 1;
   }
 
-  if (getuid() == 0 && !relay_fresh()) {
-    msg("ghostlock: 当前已是 uid=0 但没有可用中继；本 exploit 需要以 shell(2000) "
-        "身份运行，继续可能失败\n");
-  }
-
-  /* 每次运行都重新释放内嵌载荷：提权成功时 .so 会被 exploit 自己 unlink，
-   * 中继已在时 hu 也可能缺失，重新写一遍最省心（1 MB 量级，毫秒级）。 */
-  if (extract() != 0) {
+  int up = relay_fresh();
+  if (getuid() == 0 && !up) {
+    msg("ghostlock: 当前 uid=0 但没有可用中继；exploit 需要以 shell(2000) "
+        "身份运行，请退出 root shell 后直接 `adb shell` 运行\n");
     return 1;
   }
 
-  int up = relay_fresh();
+  /* 中继已在时 hu 必然已就位（relay_fresh 就是靠它探测的），不需要再释放
+   * 载荷：既省一次写入，也避免在 root shell 里运行本程序时，因为
+   * /data/local/tmp/.ghostlock 的属主是 shell(2000) 而被 extract() 拒绝。 */
   if (up) {
     msg("ghostlock: 本 boot 的 root 中继已在，跳过提权\n");
   } else if (!no_exploit) {
+    /* 每次运行都重新释放内嵌载荷：提权成功时 .so 会被 exploit 自己 unlink，
+     * 中继已在时 hu 也可能缺失，重新写一遍最省心（1 MB 量级，毫秒级）。 */
+    if (extract() != 0) {
+      return 1;
+    }
     if (poison_same_boot()) {
       msg("ghostlock: 本 boot 上一轮 CFI 失败留下污染标记（%s），"
           "必须重启后再试\n", POISON_PATH);

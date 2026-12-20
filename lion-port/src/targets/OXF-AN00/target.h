@@ -9,7 +9,8 @@
  *
  * 数据来源（全部可复现，见 tools/derive_offsets.py）：
  *   1) BOOT.img 解压出的内核 Image → 内嵌 kallsyms 全符号表（206,378 项）
- *      —— 30 个外部锚点 100% 命中（kernel/symbols.txt 给的那 30 个）
+ *      —— symbols.txt 的 30 个外部锚点中 24 个符号地址精确命中（另 6 个是
+ *      结构体/代码旁证，见 docs/移植记录.md）
  *   2) 镜像内的静态数据（init_task / init_cred / ashmem_misc / random_table）
  *      —— 用于反证结构体偏移（不需要 DWARF）
  *   3) NDK llvm-objdump 反汇编 —— 用于反证 configfs_buffer / selinux_state
@@ -34,8 +35,7 @@
 #define P0_PAGE_OFFSET 0xffffff8000000000ULL /* 39-bit VA PAGE_OFFSET */
 /* BOOT.img 头部 (page 0x800) 明示：kernel_addr = 0x80000, tags = 0x66000000,
  * ramdisk = 0x66200000 → DRAM 基址 0、内核物理加载点 0x80000。
- * ⚠ 这两个值来自 BOOT.img 头，未经真机 rb=8 验证；若 physrw 阶段报
- *   "resolve_kphys" 失败，优先怀疑 P0_PHYS_OFFSET。 */
+ * 真机已验证：pipe physrw done=1 root=1（见 docs/实测记录.md §3）。 */
 #define P0_PHYS_OFFSET 0x00000000ULL
 #define P0_KERNEL_PHYS_LOAD 0x00080000ULL
 

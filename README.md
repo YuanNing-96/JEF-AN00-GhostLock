@@ -48,7 +48,7 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 | **真机链路** | ✅ **已实测**（OXF-AN00 / 4.2.0.125）：`uid=0` + permissive + Magisk 31.1 一次成功 |
 | **单文件 `ghostlock`** | ✅ 冷启动实测：`adb shell /data/local/tmp/ghostlock` → root shell（22.99s，2/2 冷启动一次命中） |
 | 真机偏移对账 | ✅ `/proc/kallsyms` 25 符号 + 5 派生断言全部一致 |
-| Zygisk / LSPosed | ~~⚠️ 未验证通过（见 §6.3）~~✅ 已可以使用 |
+| Zygisk / LSPosed | ✅ 已验证：Magisk 自带 Zygisk 可用；Zygisk Next / LSPosed 模块用本工具的软重启/功能 4 加载后生效（见 §6.3） |
 
 真机细节、完整日志与对账输出见 **[docs/实测记录.md](docs/实测记录.md)**。
 
@@ -115,7 +115,7 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 │   ├── run_oxf_an00.sh           #   bash 版自动化（reboot → base → 提权 → Magisk）
 │   ├── run_oxf_an00_ebg.sh       #   上游 EBG 风格（参考）
 │   ├── 00_check.bat / 10_root.bat / soft_reboot.bat / exptry.bat  # 辅助/旧脚本
-│   ├── bin/                      #   cve-2026-43499 / cve-exp64 / hu / ghostlock
+│   ├── bin/                      #   cve-2026-43499 / cve-exp64 / hu / ghostlock + SHA256SUMS
 │   ├── magisk-payload/           #   Magisk 31.1 live 安装所需二进制与脚本
 │   ├── payload/                  #   magisk-43499-device.sh（setup.sh）/ grant.sh
 │   └── testmodule/               #   post-fs-data / service 测试模块
@@ -133,7 +133,7 @@ kallsyms。本仓库的 `tools/extract_kallsyms.py` 把它还原成 **206,378 �
 │   ├── 偏移与校验.md              # 53 项偏移全表 + 每项的取证方式
 │   ├── 移植记录.md                # 从 BOOT.img 到可编译 target、再到真机验证
 │   ├── 兼容性.md                  # 机型矩阵 + 自己移植的四步
-│   └── 踩坑记录.md                # 13 个坑（含 EBG 偏移表里的两个陷阱）
+│   └── 踩坑记录.md                # 16 个坑（含 EBG 偏移表里的两个陷阱、内置软重启的模块 bug）
 └── LICENSE / NOTICE              # 同步上游
 ```
 
@@ -188,6 +188,10 @@ adb shell /data/local/tmp/ghostlock -c id        # 提权 → 以 root 执行一
 （与手工流程逐字等价）→ 等中继就绪后 exec `hu`，参数原样透传。
 `--status` 只查中继、`--exploit-only` 只提权、`--no-exploit` 跳过提权。
 
+> 中继已在时（同一 boot 已提权过）不会再释放载荷、也不会重复提权，所以直接在
+> root shell（`hu` / `su`）里运行 `ghostlock` 同样可用（2026-12-20 真机验证）。
+> 中继不在且当前是 uid=0 时会明确报错退出（exploit 必须以 shell(2000) 运行）。
+
 > Windows 下想要交互式 shell，用 `adb shell -t /data/local/tmp/ghostlock`
 > 强制分配 pty；不加 `-t` 时 `hu` 走逐行读 stdin 模式（也能用）。
 
@@ -204,8 +208,8 @@ adb shell sh /data/local/tmp/ghostlock.sh 4    # 启动 Magisk Manager 装的模
 | --- | --- | --- |
 | 1 | root shell | ✅ |
 | 2 | Magisk 接管（live 安装 + 授权 shell） | ✅ `31.1:MAGISK:R`、`su -c id` |
-| 3 | 软重启（只重启框架，不重启内核） | ✅ uptime 连续、root 中继仍在 |
-| 4 | 启动已安装模块（在 Magisk Manager 安装模块后调用） | ✅ 迁移 modules_update、执行模块 post-fs-data/service、Zygisk/LSPosed 生效 |
+| 3 | 软重启（只重启框架，不重启内核；会重跑 post-fs-data → service → boot-complete，模块随之生效） | ✅ uptime 连续、root 中继仍在 |
+| 4 | 启动已安装模块（在 Magisk Manager 安装模块后调用；等价于重跑 `setup.sh up`） | ✅ 迁移 modules_update、执行模块 post-fs-data/service、Zygisk/LSPosed 生效 |
 | 0 | 状态（relay / Magisk / 模块 / Zygisk / LSPosed / permissive） | ✅ |
 | check | 环境自检 | ✅ |
 
@@ -284,14 +288,15 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 | 稳定性 | 无 panic/oops（pstore 为空）、uptime 连续、无重启 |
 | **偏移表** | 真机 `/proc/kallsyms` **25 个符号 + 5 项派生断言全部一致** |
 | **单文件入口** | 冷启动 `ghostlock -c` → `uid=0(root)`；`-tt` 交互式 root shell；`--status` / `--exploit-only` 正常 |
-| **多模式脚本** | `ghostlock.sh 2` → Magisk 31.1 + `su -c id`；`0` 状态、`1` root shell、`check` 自检正常；`3` 软重启正常；`4` 启动模块 → 测试模块脚本执行、Zygisk/LSPosed 生效 |
+| **多模式脚本** | `ghostlock.sh 2` → Magisk 31.1 + `su -c id`；`0` 状态、`1` root shell、`check` 自检正常；`3` 软重启正常（只重启框架，并重跑 Magisk 生命周期让模块生效）；`4` 启动模块 → 测试模块脚本执行、Zygisk/LSPosed 生效 |
+| **2026-12-20 修复后复测** | 新 `ghostlock` 冷启动命中（另 1 次 CFI 概率失败、重启后命中）；`ghostlock.sh 2/3/4/0/check` 全过；root shell 内运行 `ghostlock` 正常；`ZYGISK=0` 覆盖路径验证通过（见 `docs/实测记录.md` §13） |
 
 完整日志与对账输出：**[docs/实测记录.md](docs/实测记录.md)**、
 [`docs/logs/`](docs/logs/)。
 
 ### 6.2 离线已验证
 
-* 内核 Image 解压、kallsyms 还原：206,378 符号；`symbols.txt` 的 30 个锚点全部命中；
+* 内核 Image 解压、kallsyms 还原：206,378 符号；`symbols.txt` 的 30 个锚点中 24 个符号地址精确命中（另 6 个是结构体/代码旁证）；
 * 53 项偏移与 target.h 逐项一致（`derive_offsets.py` ALL OK）；
 * `init_task` 的 tasks 自环 / pid / tgid / real_cred / cred / comm / pi_blocked_on；
 * `init_cred` 的 usage=4、uid@0x04、caps@0x28~0x48、security@0x78、user_ns@0x88；
@@ -300,16 +305,26 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 * `selinux_state` 的 avc@0x48 / policy@0x50 / permissive_map@0x238；
 * 构建产物 AArch64、带 `oxf_an00_kirin990_v5.10-43_4.2` 标签，旧 EBG 常量全部消失。
 
-### 6.3 仍未验证 / 已知限制
+### 6.3 已知限制 / 注意事项
 
-1. ~~Zygisk Next / LSPosed：尚未验证通过（未确认注入成功）。如需尝试，装上后用 `su -c 'sh /data/local/tmp/magisk-adb/setup.sh up'` 触发 post-fs-data 再检查 `grep -ci zygisk /proc/$(pidof zygote64)/maps`。~~
-最新进展：Zygisk Next / LSPosed 目前均可使用，可以使用 Magisk 自带的 Zygisk
+1. **Zygisk / LSPosed**：已验证可用。
+   - Magisk 自带的 Zygisk 可用：`magisk --sqlite "select * from settings"` 里
+     `zygisk=1`，`/proc/$(pidof zygote64)/maps` 有 `libzygisk` 注入。
+   - Zygisk Next / LSPosed 模块也可用，但**必须用本工具提供的软重启 / 模块重载**
+     （`ghostlock.sh 3` 或 `4`，后者等价于重跑 `setup.sh up`）来加载模块；不要用
+     手机系统/管理器自带的软重启，它在 live Magisk 下加载模块有 bug
+     （见 `docs/踩坑记录.md` 第 16 条）。
+   - 若改用 Zygisk Next（zygisksu 模块），需要关闭 Magisk 内置开关：
+     `ZYGISK=0 sh /data/local/tmp/magisk-adb/setup.sh up`。
 2. **KernelSU / APatch 接管**：本机（华为 vendor 5.10.43，无 GKI KMI）**无法**用
    管理器内置的 `late-load` 模块接管（取证见 `docs/实测记录.md` §9.4）；
    `ghostlock.sh` 已移除对应模式，exploit 侧仍保留 `KSU_LOAD=1` 的
    `load_ko_lio` 钩子（`fops.c`），需自备为该内核单独编译的 `kernelsu.ko` /
    `kernelpatch.ko`。boot.img 因 bootloader 锁 + AVB 不可改。
-3. **多轮成功率**：目前 3 次冷启动都是第 1 轮命中，样本还小（上游统计单轮 30~50%）。
+3. **多轮成功率**：累计 5 次冷启动中 4 次第 1 轮命中，1 次在 CFI 阶段失败
+   （`misc_fops mismatch`、`SET_NAME=-1/25`，本 boot 留下污染标记，需 `adb reboot`
+   后重试，重启后第 1 轮命中）。上游统计单轮 30~50%，脚本/单文件入口会自动等
+   `boot_completed=1 && uptime>=120s`，失败时如实报错并提示重启。
 4. **重启后**：Magisk 是 live 安装，重启后 `magiskd` 与中继都不在（文件保留），
    重跑一次即可。
 
@@ -331,6 +346,7 @@ adb shell "su -c 'grep -ci zygisk /proc/\$(pidof zygote64)/maps'"
 | **多模式脚本** | `repro/ghostlock.sh` | 1 root shell / 2 Magisk / 3 软重启 / 4 启动已安装模块 / 0 状态 / check 自检；KernelSU、APatch 因仅支持 GKI 已移除（保留 `KSU_LOAD` 钩子） |
 | **Windows 入口** | `repro/ghostlock.bat` | 与 `ghostlock.sh` 同功能；自动推送 ghostlock/ghostlock.sh 与 Magisk payload；已移除旧 `一键root.bat`、`模块加载器.bat` |
 | 工具链 | `tools/*.py` | 可复现的偏移推导 + 三层自检 + 真机对账 |
+| 校验清单 | `repro/bin/SHA256SUMS` | 预编译四件套的 SHA-256（构建脚本自动生成），便于核对二进制与源码 |
 
 ---
 

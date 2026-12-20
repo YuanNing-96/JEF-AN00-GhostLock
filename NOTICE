@@ -1,7 +1,7 @@
 OXF-AN00 GhostLock port
 ========================
 
-Target: HONOR V30 (OXF-AN00), Kirin 990 5G, HarmonyOS 4.2.x,
+Target: HONOR V30 (OXF-AN00), Kirin 990 4G, HarmonyOS 4.2.x,
         Linux 5.10.43 aarch64, CVE-2026-43499 / GhostLock chain.
 
 This repository contains a complete target for the IonStack-EBG exploit
@@ -46,8 +46,10 @@ Scope note: every offset in this repository was derived and cross-checked
 offline against the OXF-AN00 kernel image, and the whole chain was then
 verified on a real OXF-AN00 (4.2.0.125) on 2026-12-05: one-shot root,
 SELinux permissive (policydb redirect), Magisk 31.1 live install, and a
-25/25 symbol match against the live /proc/kallsyms. Zygisk Next / LSPosed
-were NOT exercised (no module zips on the test device). See
-docs/实测记录.md and README.md section 6.
+25/25 symbol match against the live /proc/kallsyms. Zygisk / LSPosed
+were verified afterwards: Magisk's built-in Zygisk works, and Zygisk
+Next / LSPosed modules load when the tool's own soft reboot / module
+reload (ghostlock.sh 3 / 4) is used. See docs/实测记录.md and README.md
+section 6.
 
 License: GPL-3.0 (inherited from IonStack-EBG).

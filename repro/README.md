@@ -14,7 +14,7 @@ adb shell sh /data/local/tmp/ghostlock.sh 4        # 启动 Magisk Manager 装�
 | --- | --- | --- |
 | 1 root shell | `sh ghostlock.sh 1` | 进 root shell |
 | 2 Magisk 接管 | `sh ghostlock.sh 2` | `31.1:MAGISK:R` + `su -c id` |
-| 3 软重启 | `sh ghostlock.sh 3` | 框架能重启，但实测模块未能加载（暂不可用） |
+| 3 软重启 | `sh ghostlock.sh 3` | 只重启框架（内核不重启），并重跑 post-fs-data → service → boot-complete，已装模块随之生效 |
 | 0 状态 | `sh ghostlock.sh 0` | relay / Magisk / 模块 / Zygisk / LSPosed / permissive 一览 |
 | 4 启动已安装模块 | `sh ghostlock.sh 4` | Magisk Manager 装的模块生效：执行 post-fs-data/service，Zygisk/LSPosed 启动 |
 | check 环境自检 | `sh ghostlock.sh check` | 依赖文件与设备型号检查 |
@@ -67,7 +67,8 @@ adb shell -t /data/local/tmp/ghostlock           # 提权并进交互式 root sh
 1. **adb 在 PATH**，或设环境变量 `REPRO_ADB=/path/to/adb`。
 2. **设备已开 USB 调试**，USB 连接方式选「传输文件」。
 3. 二进制：本仓库 `repro/bin/` 已带**用本包编译好**的四件套
-   （`cve-2026-43499` / `cve-exp64` / `hu` / `ghostlock`）。要自己编：
+   （`cve-2026-43499` / `cve-exp64` / `hu` / `ghostlock`），可用
+   `cd repro/bin && sha256sum -c SHA256SUMS` 核对完整性。要自己编：
 
    ```bash
    cd ../lion-port && NDK=/path/to/android-ndk bash build_oxf_an00.sh
@@ -115,8 +116,13 @@ adb shell "/data/local/tmp/hu -c 'mkdir -p /data/local/tmp/mt; mount -t tmpfs no
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `REPRO_ADB` | `adb` | adb 路径 |
-| `PERF_LEAK` | `$HERE/bin/perf_leak` | KASLR 采样工具（可选） |
+| `PERF_LEAK` | `$HERE/bin/perf_leak` | KASLR 采样工具（可选，需自备） |
 | `SYMBOLS` | — | `symbols_*.txt`（`perf_leak` 反算 base 用，可选） |
+| `GHOSTLOCK_BIN` | `/data/local/tmp/ghostlock` | `ghostlock.sh` 用的单文件入口路径 |
+| `MAGISK_DIR` | `/data/local/tmp/magisk-adb` | Magisk payload 目录（`setup.sh` 所在） |
+| `SKIP_WAIT` | `0` | 设为 `1` 跳过 `boot_completed=1 && uptime>=120s` 等待（危险） |
+| `QUIET` | `0` | 设为 `1` 时 `ghostlock.sh` 只写日志不打印 |
+| `GL_LOG` | `/data/local/tmp/ghostlock.sh.log` | `ghostlock.sh` 日志路径 |
 
 `PERF_LEAK` / `SYMBOLS` 只在 `run_oxf_an00.sh` 的 base 计算分支用到。
 若 `cve-2026-43499` 自己能走 tracefs 泄露 KASLR，可以不提供。
@@ -130,9 +136,12 @@ bash run_oxf_an00.sh 2 --perf
 # 只提权，不装 Magisk
 bash run_oxf_an00.sh 2 --perf --no-magisk
 
-# 本 boot 已 root，只补装后面几层
-bash run_oxf_an00.sh 1 --no-reboot
+# 注：--perf 需要自备 perf_leak 与 symbols 文件（PERF_LEAK=... SYMBOLS=...）；
+#     不装 Magisk 管理器 APK 不影响 su，需要时把 Magisk-31.1.apk 放到本目录。
 ```
+
+`run_oxf_an00.sh` 参数：`[轮数] [--perf] [--no-magisk]`（轮数默认 3）。
+本 boot 已 root 时直接跑 `ghostlock.sh` 即可，不要重复跑本脚本的提权阶段。
 
 Windows 用户直接双击 `ghostlock.bat`。
 
@@ -150,15 +159,21 @@ Windows 用户直接双击 `ghostlock.bat`。
 
 ## Zygisk / LSPosed
 
-模块（`zygisksu` / `zygisk_lsposed`）持久化在 `/data/adb/modules/`，**不需要每次重装**。
-但 live 安装没有真正的 `post-fs-data`，所以要手动触发：
-
-```bash
-adb shell "su -c 'sh /data/local/tmp/magisk-adb/setup.sh up'"
-```
+* **Magisk 自带的 Zygisk 可用**：`magisk --sqlite "select * from settings"` 里
+  `zygisk=1`（`setup.sh up` 默认写入 1），zygote64 maps 里能看到 `libzygisk` 注入。
+* **Zygisk Next / LSPosed 模块也可用**，但模块（`zygisksu` / `zygisk_lsposed`）
+  持久化在 `/data/adb/modules/` 后，**必须用本工具提供的软重启 / 模块重载**来加载：
+  ```bash
+  sh /data/local/tmp/ghostlock.sh 3     # 软重启：stop → post-fs-data → start → service → boot-complete
+  sh /data/local/tmp/ghostlock.sh 4     # 启动已安装模块：等价于重跑 setup.sh up
+  ```
+  不要用手机系统/管理器自带的软重启：在 live Magisk 下它加载模块有 bug
+  （见 `docs/踩坑记录.md` 第 16 条）。
+* 若改用 Zygisk Next（`zygisksu` 模块），需要关闭 Magisk 内置开关：
+  `ZYGISK=0 sh /data/local/tmp/magisk-adb/setup.sh up`（默认 `ZYGISK=1`）。
 
 `magisk --install-module` 装完模块落在 `/data/adb/modules_update/`，
-`setup.sh up`（或重启）后才会迁移到 `/data/adb/modules/`。
+`setup.sh up`（或功能 3/4）后才会迁移到 `/data/adb/modules/`。
 
 ## 验证
 

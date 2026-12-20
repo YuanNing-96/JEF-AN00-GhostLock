@@ -1,0 +1,44 @@
+# 2026-12-20 09:28:15 功能2（Magisk 接管）实测：冷启动提权后 + 新版 setup.sh
+
+============================================================
+  ghostlock.sh — OXF-AN00  2026-12-20 09:28:14
+  (空行、纯注释均会被忽略；日志: /data/local/tmp/ghostlock.sh.log)
+============================================================
+[+] root 中继已在（@wlz_hu_v3）
+[*] 检查 Magisk payload
+[*] 执行 live 安装（会停/起 zygote，屏幕会闪一下，约 30-90 秒）
+    $ sh '/data/local/tmp/magisk-adb/setup.sh' up
+    == Magisk ADB Live Setup (Magisk 31.1) ==
+    API: 31   ABI: arm64-v8a   SELinux: Enforcing
+    
+    [1/7] 停止原有 magiskd 与 zygote
+    [2/7] 建立 Magisk 临时目录 (tmpfs)
+        MAGISKTMP = /debug_ramdisk
+    [3/7] 部署 /data/adb/magisk
+        二进制已就位
+    [4/7] 预初始化与 SELinux 规则
+    cache
+        跳过 magiskpolicy（CVE 方案：fake policydb 与 --live 冲突）
+    [5/7] 安装模块
+        (没有指定模块，跳过)
+    [6/7] 模拟开机流程 (post-fs-data -> zygote -> service)
+        magisk 内置 zygisk 开关 = 1（使用 Magisk 自带 Zygisk）
+        zygote 已启动
+    [7/7] 总结
+    
+       MAGISKTMP : /debug_ramdisk
+       Magisk    : 31.1:MAGISK:R (31100)
+       magiskd   : 运行中
+       模块数量  : 1
+    
+       自检: adb shell su -c id      (应输出 uid=0(root))
+       注意: live 安装重启后失效，重启后重新跑一次本脚本即可。
+[*] 授权当前 shell（uid=2000）
+
+[*] 验证
+    magisk -v : 31.1:MAGISK:R
+    magiskd   : 运行中
+    su -c id  : uid=0(root)
+    uptime    : 153s -> 162s（内核没重启，root 中继仍在）
+    中继      : 仍在（Magisk 与 hu 通道可共存）
+

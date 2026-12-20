@@ -23,13 +23,19 @@ APK="$HERE/Magisk-31.1.apk"
 PERF_LEAK="${PERF_LEAK:-$BIN/perf_leak}"
 SYMBOLS="${SYMBOLS:-}"
 RDIR=/data/local/tmp/magisk-adb
-ROUNDS=${1:-3}
-shift 2>/dev/null || true
+ROUNDS=3
 DO_MAGISK=1
 USE_PERF=0
+if [ $# -gt 0 ] && printf '%s' "$1" | grep -qE '^[0-9]+$'; then
+  ROUNDS="$1"
+  shift
+fi
 for a in "$@"; do
-  [ "$a" = "--no-magisk" ] && DO_MAGISK=0
-  [ "$a" = "--perf" ]      && USE_PERF=1
+  case "$a" in
+    --no-magisk) DO_MAGISK=0 ;;
+    --perf)      USE_PERF=1 ;;
+    *) echo "未知参数: $a（可用: [轮数] --perf --no-magisk）" >&2; exit 2 ;;
+  esac
 done
 LOG="$ROOT/logs/run_$(date +%Y%m%d_%H%M%S).log"
 mkdir -p "$ROOT/logs"

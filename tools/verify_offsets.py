@@ -174,7 +174,8 @@ def find_clang(build_dir):
         if ndk:
             cands.append(os.path.join(ndk, "toolchains", "llvm", "prebuilt"))
     for base in (os.path.expanduser("~/Android/Sdk/ndk"),
-                 os.path.expanduser("~/AppData/Local/Android/Sdk/ndk")):
+                 os.path.expanduser("~/AppData/Local/Android/Sdk/ndk"),
+                 os.path.expanduser("~/Library/Android/sdk/ndk")):
         if os.path.isdir(base):
             cands.extend(os.path.join(base, d, "toolchains", "llvm", "prebuilt")
                          for d in os.listdir(base))
@@ -240,15 +241,22 @@ def main():
     args = ap.parse_args()
 
     clang = args.clang
+    clang_missing = False
     if args.build_dir and not clang:
         clang = find_clang(args.build_dir)
         if not clang:
-            print("  !! 已指定 --build-dir 但找不到 NDK clang（请显式传 --clang），跳过预处理检查")
+            print("  !! 已指定 --build-dir 但找不到 NDK clang（请显式传 --clang）")
+            clang_missing = True
     print(f"== target.h: {os.path.relpath(args.target_h)}")
     fails = check_target_h(args.target_h)
     for k, got, want in fails:
-        print(f"  !! {k:32s} got {('-' if got is None else hex(got))} want {hex(want)}")
+        if want is None:
+            print(f"  !! {k}")
+        else:
+            print(f"  !! {k:32s} got {('-' if got is None else hex(got))} want {hex(want)}")
     print(f"  {len(EXPECTED) - len(fails)}/{len(EXPECTED)} 项一致")
+    if clang_missing:
+        fails.append(("clang not found for --build-dir", None, None))
 
     if clang and args.build_dir:
         print(f"== 预处理检查 (clang={clang})")

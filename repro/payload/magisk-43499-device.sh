@@ -228,30 +228,9 @@ cmd_up() {
     ############################################################
     ui "[4/7] 预初始化与 SELinux 规则"
     ############################################################
-    # CVE-2026-43499 port: magiskd 只在「第一次启动」时读一次 settings 里的
-    # zygisk 开关；之后再写 sqlite 也不会重建 zygisk 引擎（实测：改完软重启
-    # 仍然 /debug_ramdisk/.magisk/zygisk 不存在、管理器显示禁用）。
-    # 所以必须在 magiskd 这轮首次启动之前就把 zygisk 预置为 1。
-    # EBG 适配：单次 INSERT 在 config DB 刚建好时会静默失败（实测 settings 里
-    # 只剩 bootloop），所以重试 + 回读校验，确保 magiskd 首次启动前就写进去。
-    # EBG 适配：Magisk 31.1 已无内置 Zygisk（v27 移除），内置开关必须为 0，
-    # 否则 Zygisk Next 会判定"magisk 内置 zygisk 未关闭"而拒绝工作。
-    # 真正的 Zygisk 由模块（zygisksu）提供。
-    _zy_ok=0
-    for _zy in 1 2 3 4 5; do
-        "$MAGISKTMP/magisk" --sqlite \
-            "INSERT OR REPLACE INTO settings (key,value) VALUES('zygisk',0)" >/dev/null 2>&1
-        if "$MAGISKTMP/magisk" --sqlite "select * from settings" 2>/dev/null | grep -q 'key=zygisk|value=0'; then
-            _zy_ok=1
-            break
-        fi
-        sleep 1
-    done
-    if [ "$_zy_ok" = "1" ]; then
-        ui "    magisk 内置 zygisk 开关已置 0（Zygisk 由 zygisksu 模块提供）"
-    else
-        warn "内置 zygisk 开关写入失败（可能影响 Zygisk Next）"
-    fi
+    # 注意：zygisk 开关不在这里写。`magisk --sqlite` 需要 magiskd 在线
+    # （magiskd 未启动时会报 "Cannot connect to daemon"），而 magiskd 要到
+    # [6/7] 的 --post-fs-data 才起来，所以开关统一挪到 [6/7] 里写。
     MAKEDEV=1 "$MAGISKTMP/magisk" --preinit-device 2>/dev/null \
         || warn "--preinit-device 失败（可能无影响）"
 
@@ -310,6 +289,42 @@ cmd_up() {
     setprop sys.boot_completed 0 2>/dev/null
     if ! grep -q ' /cache ' /proc/mounts; then
         mount -t tmpfs -o mode=0755 tmpfs /cache 2>/dev/null
+    fi
+
+    # ---- zygisk 开关 ----
+    # 两个实测结论决定了这里的顺序：
+    #   1) `magisk --sqlite` 需要 magiskd 在线（未启动时报 Cannot connect to
+    #      daemon），所以先 `--daemon` 把 magiskd 拉起来；
+    #   2) zygisk 开关是在 `--post-fs-data` 阶段被读取并初始化注入的：
+    #      post-fs-data 之后再改 DB 不会影响本次注入（实测 maps 仍为 0）。
+    #      所以必须在 --post-fs-data 之前把开关写好。
+    # 默认 1 = Magisk 自带 Zygisk（实测可用）；Zygisk Next（zygisksu 模块）
+    # 需要内置开关为 0，可用 ZYGISK=0 覆盖。
+    "$MAGISKTMP/magisk" --daemon >/dev/null 2>&1
+    sleep 1
+    _zy_want="${ZYGISK:-1}"
+    case "$_zy_want" in
+        0|1) ;;
+        *) warn "ZYGISK=$_zy_want 无效，回退为 1"; _zy_want=1 ;;
+    esac
+    _zy_ok=0
+    for _zy in 1 2 3 4 5; do
+        "$MAGISKTMP/magisk" --sqlite \
+            "INSERT OR REPLACE INTO settings (key,value) VALUES('zygisk',$_zy_want)" >/dev/null 2>&1
+        if "$MAGISKTMP/magisk" --sqlite "select * from settings" 2>/dev/null | grep -q "key=zygisk|value=$_zy_want"; then
+            _zy_ok=1
+            break
+        fi
+        sleep 1
+    done
+    if [ "$_zy_ok" = "1" ]; then
+        if [ "$_zy_want" = "1" ]; then
+            ui "    magisk 内置 zygisk 开关 = 1（使用 Magisk 自带 Zygisk）"
+        else
+            ui "    magisk 内置 zygisk 开关 = 0（Zygisk 由 zygisksu 模块提供）"
+        fi
+    else
+        warn "内置 zygisk 开关写入失败（Zygisk 可能不生效）"
     fi
 
     "$MAGISKTMP/magisk" --post-fs-data || warn "post-fs-data 阶段报告错误"

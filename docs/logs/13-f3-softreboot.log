@@ -1,0 +1,29 @@
+# 2026-12-20 09:22:28 功能3（软重启）实测：新版 ghostlock.sh 3（模块计数改为 root 读取）
+
+============================================================
+  ghostlock.sh — OXF-AN00  2026-12-20 09:22:28
+  (空行、纯注释均会被忽略；日志: /data/local/tmp/ghostlock.sh.log)
+============================================================
+[+] root 中继已在（@wlz_hu_v3）
+
+---------- 软重启（只重启框架，内核不重启） ----------
+    重启前 uptime=1401s
+[1/5] 停止 zygote（stop）
+    zygote: 0s 后 已停止
+[2/5] 让 magiskd 走 post-fs-data（处理 modules_update）
+    $ /debug_ramdisk/magisk --post-fs-data
+    (无输出)
+[3/5] 启动框架（start）
+    zygote 已重启（0s）
+[4/5] 等服务（service）/开机完成（boot-complete）
+[5/5] 验证
+    uptime: 1401s -> 1404s  ✓ 是软重启（内核没重启）
+    root 中继: 仍在（软重启不影响）
+    Magisk: 31.1:MAGISK:R / magiskd 运行中
+    已生效模块: 1 个
+    Zygisk 注入: zygote64 maps 里 3 段 libzygisk/zygisk
+    LSPosed: root         14529 14504 5678024 190364 futex_wait_queue_me 0 S lspd
+
+    提示：如果 zygote 没起来，用  adb shell '/data/local/tmp/ghostlock -c start'  手动拉起
+    提示：刚在 Magisk Manager 装了模块、需要让模块生效请用功能 4：sh /data/local/tmp/ghostlock.sh 4
+

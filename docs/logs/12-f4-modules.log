@@ -1,0 +1,75 @@
+# 2026-12-20 09:21:47 功能4（启动已安装模块）实测：新版 setup.sh（--daemon → 写 zygisk 开关 → --post-fs-data）+ ghostlock.sh 4
+
+============================================================
+  ghostlock.sh — OXF-AN00  2026-12-20 09:21:47
+  (空行、纯注释均会被忽略；日志: /data/local/tmp/ghostlock.sh.log)
+============================================================
+[+] root 中继已在（@wlz_hu_v3）
+
+---------- 启动已安装模块（Magisk 生命周期，内核不重启） ----------
+    当前模块: zygisk_lsposed(启用) 
+[*] 重新初始化 Magisk 并触发 post-fs-data → zygote → service → boot-complete...
+    （会停止/拉起 zygote，屏幕会闪一下，约 20-40 秒）
+    $ sh '/data/local/tmp/magisk-adb/setup.sh' up
+    == Magisk ADB Live Setup (Magisk 31.1) ==
+    API: 31   ABI: arm64-v8a   SELinux: Enforcing
+    
+    [1/7] 停止原有 magiskd 与 zygote
+    [2/7] 建立 Magisk 临时目录 (tmpfs)
+        MAGISKTMP = /debug_ramdisk
+    [3/7] 部署 /data/adb/magisk
+        二进制已就位
+    [4/7] 预初始化与 SELinux 规则
+    cache
+        跳过 magiskpolicy（CVE 方案：fake policydb 与 --live 冲突）
+    [5/7] 安装模块
+        (没有指定模块，跳过)
+    [6/7] 模拟开机流程 (post-fs-data -> zygote -> service)
+        magisk 内置 zygisk 开关 = 1（使用 Magisk 自带 Zygisk）
+        zygote 已启动
+    [7/7] 总结
+    
+       MAGISKTMP : /debug_ramdisk
+       Magisk    : 31.1:MAGISK:R (31100)
+       magiskd   : 运行中
+       模块数量  : 1
+    
+       自检: adb shell su -c id      (应输出 uid=0(root))
+       注意: live 安装重启后失效，重启后重新跑一次本脚本即可。
+
+[*] 验证
+    uptime    : 1359s -> 1369s（内核没重启）
+    root 中继 : 仍在
+    Magisk    : 31.1:MAGISK:R / magiskd 运行中
+    su        : uid=0(root)
+    已装模块  : zygisk_lsposed(启用) 
+    modules_update: 空（待生效模块已迁移并执行）
+    Zygisk 注入: 9904:3 9905:3 
+    LSPosed   : 运行中 (lspd)
+    最近运行的模块脚本:
+      12-20 09:21:52.062  9880  9885 I : zygisk_lsposed: exec [service.sh]
+
+
+==== 2026-12-20 09:22:13 恢复默认（ZYGISK=1）并复测：sh ghostlock.sh 4 ====
+    [7/7] 总结
+    
+       MAGISKTMP : /debug_ramdisk
+       Magisk    : 31.1:MAGISK:R (31100)
+       magiskd   : 运行中
+       模块数量  : 1
+    
+       自检: adb shell su -c id      (应输出 uid=0(root))
+       注意: live 安装重启后失效，重启后重新跑一次本脚本即可。
+
+[*] 验证
+    uptime    : 1385s -> 1395s（内核没重启）
+    root 中继 : 仍在
+    Magisk    : 31.1:MAGISK:R / magiskd 运行中
+    su        : uid=0(root)
+    已装模块  : zygisk_lsposed(启用) 
+    modules_update: 空（待生效模块已迁移并执行）
+    Zygisk 注入: 14034:3 14035:3 14161:3 
+    LSPosed   : 运行中 (lspd)
+    最近运行的模块脚本:
+      12-20 09:22:19.055 13697 13703 I : zygisk_lsposed: exec [service.sh]
+

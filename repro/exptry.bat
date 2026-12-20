@@ -1,5 +1,5 @@
 @echo off
-chcp 65001 >/dev/null 2>&1
+chcp 65001 >nul 2>&1
 setlocal enabledelayedexpansion
 title 一键 root + Magisk - OXF-AN00
 cd /d "%~dp0"
