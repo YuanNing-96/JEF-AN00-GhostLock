@@ -1,0 +1,166 @@
+name: build-binaries
+
+# OXF-AN00 自动构建（两个产物）：
+#   - Android 单文件 oxf-an00-onefile (AArch64 静态 ELF，自解压四功能)
+#   - Windows 启动器 oxf-an00-onefile.exe (内嵌上述 onefile，用 adb push + 执行)
+#   - 内置偏移/预处理/二进制自检 + 内嵌资源一致性校验
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: '添加到 GitHub Release（默认关闭；开启后上传两个产物到 Release）'
+        type: boolean
+        required: false
+        default: false
+      tag:
+        description: 'Release tag（release 开启时有效；留空则自动生成 dev-<short-sha>）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write   # 创建/更新 Release 需要 write；普通 push/PR 构建不会触发 release 步骤
+
+env:
+  NDK_REV: "30.0.16248370"
+  NDK_ZIP: "android-ndk-r30-linux.zip"
+  # repository2-1.xml 的 <checksum> 字段是 SHA-1（40 位 hex），不是 SHA-256
+  NDK_SHA1: "5107f898313790e449e87eee2183d9a20602dee9"
+  TARGET: "OXF-AN00"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install mingw-w64 (for Windows exe cross-build)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq mingw-w64
+
+      - name: Cache NDK r30
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/android-ndk-r30
+          key: ndk-${{ env.NDK_REV }}-linux
+
+      - name: Download & verify NDK r30
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          echo "Downloading $NDK_ZIP ..."
+          curl -fsSL --retry 3 -o "$NDK_ZIP" \
+            "https://dl.google.com/android/repository/${NDK_ZIP}"
+          echo "$NDK_SHA1  $NDK_ZIP" | sha1sum -c -
+          unzip -q "$NDK_ZIP"
+          rm -f "$NDK_ZIP"
+          test -d "$RUNNER_TEMP/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64"
+
+      - name: Build Android single-file oxf-an00-onefile
+        # 构建脚本内置：onefile 内嵌资源一致性 + 92 项偏移/预处理/二进制自检
+        run: |
+          set -euo pipefail
+          export NDK="$RUNNER_TEMP/android-ndk-r30"
+          export PYTHON=python3
+          cd lion-port
+          bash build_oxf_an00.sh
+
+      - name: Check Android ELF architecture
+        run: |
+          set -euo pipefail
+          file repro/bin/oxf-an00-onefile
+          readelf -h repro/bin/oxf-an00-onefile | grep -E 'Class:|Machine:|Type:'
+
+      - name: Build Windows launcher (cross-compile)
+        env:
+          CXX: x86_64-w64-mingw32-g++
+          OBJCOPY: x86_64-w64-mingw32-objcopy
+          PYTHON: python3
+        run: |
+          set -euo pipefail
+          cd windows-launcher
+          bash build_launcher.sh
+
+      - name: Verify Windows exe embeds onefile
+        run: |
+          set -euo pipefail
+          file repro/bin/oxf-an00-onefile.exe
+          python3 - <<'PY'
+          exe = open('repro/bin/oxf-an00-onefile.exe', 'rb').read()
+          one = open('repro/bin/oxf-an00-onefile', 'rb').read()
+          assert one in exe, 'onefile not embedded in exe'
+          print(f'OK: onefile ({len(one):,} B) embedded in exe ({len(exe):,} B)')
+          PY
+          # exe 的 SHA256（Android onefile 的见 repro/bin/SHA256SUMS）
+          (cd repro/bin && sha256sum oxf-an00-onefile.exe > SHA256SUMS.exe)
+
+      - name: Upload Android artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-oxf-an00-onefile-${{ github.sha }}
+          path: |
+            repro/bin/oxf-an00-onefile
+            repro/bin/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-oxf-an00-onefile-exe-${{ github.sha }}
+          path: |
+            repro/bin/oxf-an00-onefile.exe
+            repro/bin/SHA256SUMS.exe
+          if-no-files-found: error
+          retention-days: 90
+
+      # 仅在「手动运行」且勾选「添加到 Release」时执行；push/PR 不受影响。
+      - name: Publish to GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # 没填 tag 就自动生成，避免覆盖已有 release
+          tag="${TAG:-dev-${SHA::7}}"
+          echo "Release tag: $tag"
+
+          files=(
+            repro/bin/oxf-an00-onefile
+            repro/bin/SHA256SUMS
+            repro/bin/oxf-an00-onefile.exe
+            repro/bin/SHA256SUMS.exe
+          )
+
+          notes=$(printf \
+            'OXF-AN00 四功能构建（commit %s）\n\n' \
+            "${SHA::7}")
+          notes+=$(printf \
+            '- Android: oxf-an00-onefile（AArch64 单文件，自解压，1/2/3/4 四功能）\n')
+          notes+=$(printf \
+            '- Windows: oxf-an00-onefile.exe（内嵌 onefile，用系统 adb push + 执行）\n\n')
+          notes+=$(printf \
+            '校验: 见 SHA256SUMS / SHA256SUMS.exe\n\n仅限安全研究与自有设备测试。')
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag 已存在，追加资源（--clobber 覆盖同名）"
+            gh release upload "$tag" "${files[@]}" --clobber
+            gh release edit "$tag" --notes "$notes"
+          else
+            echo "创建 Release $tag"
+            gh release create "$tag" "${files[@]}" \
+              --title "oxf-an00-onefile $tag" --notes "$notes"
+          fi
+          echo "Release URL: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$tag"
