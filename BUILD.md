@@ -138,6 +138,19 @@ g++ 链接 `launcher.cpp` → `repro/bin/oxf-an00-onefile.exe`。
 上传两个 artifact：`android-oxf-an00-onefile-<sha>` 和
 `windows-oxf-an00-onefile-exe-<sha>`（保留 90 天）。
 
+### 手动运行 + 发布到 Release
+
+在 GitHub 仓库 **Actions → build-binaries → Run workflow** 手动触发，有两个选项：
+
+| 选项 | 默认 | 说明 |
+| --- | --- | --- |
+| `添加到 GitHub Release` | **关** | 开启后把两个产物 + 校验清单发布到 GitHub Release |
+| `Release tag` | 空 | 留空则自动生成 `dev-<short-sha>`；已存在的 tag 会追加/覆盖资源 |
+
+默认关闭时行为与 push 完全一致（只上传 artifact，不动 Release）。只有手动勾选
+"添加到 GitHub Release" 才会创建/更新 Release。`push` / `pull_request` 触发
+永远不会发 Release。
+
 首次推送：
 
 ```bash

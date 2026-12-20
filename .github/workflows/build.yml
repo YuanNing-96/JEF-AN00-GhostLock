@@ -9,13 +9,18 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      release:
+        description: '添加到 GitHub Release（默认关闭；开启后上传两个产物到 Release）'
+        type: boolean
+        required: false
+        default: false
       tag:
-        description: '可选：发布 tag（用于 artifact 命名）'
+        description: 'Release tag（release 开启时有效；留空则自动生成 dev-<short-sha>）'
         required: false
         default: ''
 
 permissions:
-  contents: read
+  contents: write   # 创建/更新 Release 需要 write；普通 push/PR 构建不会触发 release 步骤
 
 env:
   NDK_REV: "30.0.16248370"
@@ -118,3 +123,44 @@ jobs:
             repro/bin/SHA256SUMS.exe
           if-no-files-found: error
           retention-days: 90
+
+      # 仅在「手动运行」且勾选「添加到 Release」时执行；push/PR 不受影响。
+      - name: Publish to GitHub Release
+        if: github.event_name == 'workflow_dispatch' && inputs.release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          # 没填 tag 就自动生成，避免覆盖已有 release
+          tag="${TAG:-dev-${SHA::7}}"
+          echo "Release tag: $tag"
+
+          files=(
+            repro/bin/oxf-an00-onefile
+            repro/bin/SHA256SUMS
+            repro/bin/oxf-an00-onefile.exe
+            repro/bin/SHA256SUMS.exe
+          )
+
+          notes=$(printf \
+            'OXF-AN00 四功能构建（commit %s）\n\n' \
+            "${SHA::7}")
+          notes+=$(printf \
+            '- Android: oxf-an00-onefile（AArch64 单文件，自解压，1/2/3/4 四功能）\n')
+          notes+=$(printf \
+            '- Windows: oxf-an00-onefile.exe（内嵌 onefile，用系统 adb push + 执行）\n\n')
+          notes+=$(printf \
+            '校验: 见 SHA256SUMS / SHA256SUMS.exe\n\n仅限安全研究与自有设备测试。')
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag 已存在，追加资源（--clobber 覆盖同名）"
+            gh release upload "$tag" "${files[@]}" --clobber
+            gh release edit "$tag" --notes "$notes"
+          else
+            echo "创建 Release $tag"
+            gh release create "$tag" "${files[@]}" \
+              --title "oxf-an00-onefile $tag" --notes "$notes"
+          fi
+          echo "Release URL: https://github.com/${GITHUB_REPOSITORY}/releases/tag/$tag"
