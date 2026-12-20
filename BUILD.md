@@ -5,13 +5,13 @@
 
 ## 最终产物：一个文件
 
-`repro/bin/ghostlock` —— **单一 AArch64 静态 ELF，开箱即用，自解压**。
+`repro/bin/oxf-an00-onefile` —— **单一 AArch64 静态 ELF，开箱即用，自解压**。
 
 ```bash
-adb push ghostlock /data/local/tmp/ghostlock
-adb shell chmod 755 /data/local/tmp/ghostlock
-adb shell /data/local/tmp/ghostlock            # 提权 → 交互式 root shell
-adb shell /data/local/tmp/ghostlock -c 'id'    # 提权 → 以 root 执行一条命令
+adb push oxf-an00-onefile /data/local/tmp/oxf-an00-onefile
+adb shell chmod 755 /data/local/tmp/oxf-an00-onefile
+adb shell /data/local/tmp/oxf-an00-onefile            # 提权 → 交互式 root shell
+adb shell /data/local/tmp/oxf-an00-onefile -c 'id'    # 提权 → 以 root 执行一条命令
 ```
 
 无需再 push 其它脚本或 payload 目录。首次运行时它会自解压约 6 MB 资源到
@@ -21,17 +21,17 @@ adb shell /data/local/tmp/ghostlock -c 'id'    # 提权 → 以 root 执行一�
 
 | 命令 | 功能 |
 | --- | --- |
-| `ghostlock` | 提权 → 交互式 root shell（需 `adb shell -t` 分配 tty） |
-| `ghostlock -c 'id'` | 提权 → 以 root 执行一条命令 |
-| `ghostlock -f <脚本>` | 提权 → 以 root 执行脚本 |
-| `ghostlock --status` | 只检查 root 中继是否在 |
-| `ghostlock --exploit-only` | 只提权，不起 shell |
-| `ghostlock 0` | 状态：root / Magisk / 模块 / Zygisk / LSPosed / permissive |
-| `ghostlock 1` | root shell |
-| `ghostlock 2 [zip]` | Magisk 接管 root（可带本地模块 zip） |
-| `ghostlock 3` | 软重启（只重启框架，内核/root 中继/uptime 不变） |
-| `ghostlock 4` | 启动已安装模块（Zygisk/LSPosed 生效） |
-| `ghostlock check` | 环境自检 |
+| `oxf-an00-onefile` | 提权 → 交互式 root shell（需 `adb shell -t` 分配 tty） |
+| `oxf-an00-onefile -c 'id'` | 提权 → 以 root 执行一条命令 |
+| `oxf-an00-onefile -f <脚本>` | 提权 → 以 root 执行脚本 |
+| `oxf-an00-onefile --status` | 只检查 root 中继是否在 |
+| `oxf-an00-onefile --exploit-only` | 只提权，不起 shell |
+| `oxf-an00-onefile 0` | 状态：root / Magisk / 模块 / Zygisk / LSPosed / permissive |
+| `oxf-an00-onefile 1` | root shell |
+| `oxf-an00-onefile 2 [zip]` | Magisk 接管 root（可带本地模块 zip） |
+| `oxf-an00-onefile 3` | 软重启（只重启框架，内核/root 中继/uptime 不变） |
+| `oxf-an00-onefile 4` | 启动已安装模块（Zygisk/LSPosed 生效） |
+| `oxf-an00-onefile check` | 环境自检 |
 
 别名：`status=0`、`shell/root=1`、`magisk=2`、`reboot/soft=3`、
 `modules/start-modules=4`、`selfcheck=check`。
@@ -70,7 +70,7 @@ bash build_oxf_an00.sh
 ```
 
 脚本已处理 Windows 下 `.cmd` wrapper 的临时目录权限问题（改用 `clang.exe
---target=...` 并把临时文件钉到 `build/tmp`）。产出 `repro/bin/ghostlock`。
+--target=...` 并把临时文件钉到 `build/tmp`）。产出 `repro/bin/oxf-an00-onefile`。
 
 Linux/macOS：
 
@@ -86,7 +86,7 @@ NDK=/path/to/android-ndk-r30 bash build_oxf_an00.sh
 3. cve-2026-43499（LD_PRELOAD .so，内嵌 exp64）
 4. ghostlock-core（静态提权核心，内嵌 .so + hu）
 5. 打包 16 个资源 → `.incbin` 汇编 + manifest
-6. onefile（静态自解压总入口）→ 最终 `repro/bin/ghostlock`
+6. onefile（静态自解压总入口）→ 最终 `repro/bin/oxf-an00-onefile`
 
 构建脚本内置三层校验：
 - `check_onefile.py`：onefile 内嵌的 16 个资源与源文件逐字节一致
@@ -97,7 +97,7 @@ NDK=/path/to/android-ndk-r30 bash build_oxf_an00.sh
 
 推送到 GitHub 后，`.github/workflows/build.yml` 在 `push` / `pull_request` /
 手动触发时：下载并校验官方 NDK r30（SHA256 固定，带缓存）→ 编译 → 内置自检 →
-检查 ELF 架构 → 上传单文件 artifact `ghostlock-onefile-<sha>`（保留 90 天）。
+检查 ELF 架构 → 上传单文件 artifact `oxf-an00-onefile-<sha>`（保留 90 天）。
 
 首次推送：
 

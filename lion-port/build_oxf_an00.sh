@@ -129,8 +129,8 @@ $CC $COMMON -fno-pie -pthread \
   -static -Wl,--strip-all -o build/embed/ghostlock_core 2> build/ghostlock.log \
   || { echo FAIL ghostlock-core; tail -30 build/ghostlock.log; exit 1; }
 
-# ---- [6/6] ghostlock：onefile 自解压总入口（最终唯一交付）----
-echo "[6/6] ghostlock (onefile, 自解压 + 多模式分发)"
+# ---- [6/6] oxf-an00-onefile：自解压总入口（最终唯一交付）----
+echo "[6/6] oxf-an00-onefile (自解压 + 多模式分发)"
 STAGE=build/onefile_staging
 rm -rf "$STAGE"
 mkdir -p "$STAGE/.ghostlock-bundle" "$STAGE/magisk-adb/assets"
@@ -153,17 +153,17 @@ STAGE_ABS="$(cd "$STAGE" && { pwd -W 2>/dev/null || pwd; })"
 
 $CC $COMMON -fno-pie -pthread -Isrc/ghostlock \
   src/ghostlock/onefile.c build/onefile_blob.S \
-  -static -Wl,--strip-all -o "$OUT/ghostlock" 2> build/onefile.log \
+  -static -Wl,--strip-all -o "$OUT/oxf-an00-onefile" 2> build/onefile.log \
   || { echo FAIL onefile; tail -30 build/onefile.log; exit 1; }
 
-# 最终交付：repro/bin 只放一个 ghostlock（onefile）。中间产物留在 build/。
+# 最终交付：repro/bin 只放一个 oxf-an00-onefile。中间产物留在 build/。
 RB="$(cd .. && pwd)/repro/bin"
 mkdir -p "$RB"
-cp -f "$OUT/ghostlock" "$RB/ghostlock"
+cp -f "$OUT/oxf-an00-onefile" "$RB/oxf-an00-onefile"
 # 保留独立四件套到 build 便于调试/降级，不再进入 repro/bin
 cp -f "$OUT/cve-2026-43499" "$OUT/cve-exp64" "$OUT/hu" build/embed/ 2>/dev/null || true
 # 清理旧版 repro/bin 里可能残留的多文件
-rm -f "$RB/cve-2026-43499" "$RB/cve-exp64" "$RB/hu"
+rm -f "$RB/cve-2026-43499" "$RB/cve-exp64" "$RB/hu" "$RB/ghostlock"
 
 echo
 echo "============ BUILD OK ($T) ============"
@@ -180,13 +180,13 @@ fi
 echo "自检（推荐）:"
 echo "  $PY ../tools/verify_offsets.py --target-h src/targets/$T/target.h \\"
 echo "      --clang \"$CC_PY\" --build-dir . --binary \"$OUT/cve-2026-43499\" --binary \"build/embed/ghostlock_core\""
-echo "  $PY ../tools/check_onefile.py ../repro/bin/ghostlock $STAGE"
+echo "  $PY ../tools/check_onefile.py ../repro/bin/oxf-an00-onefile $STAGE"
 echo "注意：exp64 已 .incbin 进 cve-2026-43499，改 exp64 后必须重跑本脚本。"
 echo
 if [ -f ../tools/check_onefile.py ]; then
   echo "[verify] onefile 内嵌资源一致性:"
   # 原生 Windows Python 不认 MSYS 路径，转 Windows 形式
-  CHECK_GL="$RB/ghostlock"; CHECK_STG="$STAGE"
+  CHECK_GL="$RB/oxf-an00-onefile"; CHECK_STG="$STAGE"
   if command -v cygpath >/dev/null 2>&1; then
     CHECK_GL="$(cygpath -m "$CHECK_GL")"; CHECK_STG="$(cygpath -m "$CHECK_STG")"
   fi
@@ -200,5 +200,5 @@ if [ -f ../tools/verify_offsets.py ]; then
 fi
 if command -v sha256sum >/dev/null 2>&1; then
   echo "[sha256]"
-  (cd "$RB" && sha256sum ghostlock | tee SHA256SUMS)
+  (cd "$RB" && sha256sum oxf-an00-onefile | tee SHA256SUMS)
 fi

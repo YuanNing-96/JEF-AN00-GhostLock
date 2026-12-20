@@ -2,7 +2,7 @@ name: build-android-binaries
 
 # OXF-AN00 GhostLock 四件套的自动构建：
 #   - ubuntu-latest 上下载官方 NDK r30 (30.0.16248370)
-#   - 编译 cve-2026-43499 / cve-exp64 / hu / ghostlock (AArch64)
+#   - 编译单一自解压 ELF: oxf-an00-onefile (AArch64)
 #   - 跑偏移 / 预处理 / 二进制三层自检 + 内嵌载荷一致性校验
 #   - 上传 artifacts 并生成 SHA256SUMS
 on:
@@ -56,7 +56,7 @@ jobs:
           rm -f "$NDK_ZIP"
           test -d "$RUNNER_TEMP/android-ndk-r30/toolchains/llvm/prebuilt/linux-x86_64"
 
-      - name: Build single-file ghostlock
+      - name: Build single-file oxf-an00-onefile
         # 构建脚本内置：onefile 内嵌资源一致性 + 92 项偏移/预处理/二进制自检
         run: |
           set -euo pipefail
@@ -68,16 +68,16 @@ jobs:
       - name: Check ELF architecture (AArch64 static)
         run: |
           set -euo pipefail
-          file repro/bin/ghostlock
-          readelf -h repro/bin/ghostlock | grep -E 'Class:|Machine:|Type:'
-          echo "embedded files:" && strings repro/bin/ghostlock | grep -c 'magisk-adb' || true
+          file repro/bin/oxf-an00-onefile
+          readelf -h repro/bin/oxf-an00-onefile | grep -E 'Class:|Machine:|Type:'
+          echo "embedded files:" && strings repro/bin/oxf-an00-onefile | grep -c 'magisk-adb' || true
 
       - name: Upload single-file artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ghostlock-onefile-${{ github.sha }}
+          name: oxf-an00-onefile-${{ github.sha }}
           path: |
-            repro/bin/ghostlock
+            repro/bin/oxf-an00-onefile
             repro/bin/SHA256SUMS
           if-no-files-found: error
           retention-days: 90

@@ -1,14 +1,14 @@
 /*
  * onefile — OXF-AN00「开箱即用」单文件入口
  *
- *   adb push ghostlock /data/local/tmp/ghostlock
- *   adb shell chmod 755 /data/local/tmp/ghostlock
- *   adb shell /data/local/tmp/ghostlock            # 提权 -> root shell
- *   adb shell /data/local/tmp/ghostlock 2           # Magisk 接管
- *   adb shell /data/local/tmp/ghostlock 3           # 软重启
- *   adb shell /data/local/tmp/ghostlock 4           # 启动已安装模块
- *   adb shell /data/local/tmp/ghostlock 0           # 状态
- *   adb shell /data/local/tmp/ghostlock check       # 环境自检
+ *   adb push oxf-an00-onefile /data/local/tmp/oxf-an00-onefile
+ *   adb shell chmod 755 /data/local/tmp/oxf-an00-onefile
+ *   adb shell /data/local/tmp/oxf-an00-onefile            # 提权 -> root shell
+ *   adb shell /data/local/tmp/oxf-an00-onefile 2           # Magisk 接管
+ *   adb shell /data/local/tmp/oxf-an00-onefile 3           # 软重启
+ *   adb shell /data/local/tmp/oxf-an00-onefile 4           # 启动已安装模块
+ *   adb shell /data/local/tmp/oxf-an00-onefile 0           # 状态
+ *   adb shell /data/local/tmp/oxf-an00-onefile check       # 环境自检
  *
  * 原理：本文件把「已在本机验证过的」三样东西嵌进自身，运行时原样释放：
  *   · 提权核心 ghostlock（内嵌 .so + hu 的静态 ELF）
@@ -129,25 +129,24 @@ static int extract_all(void) {
 
 static void usage(FILE *f) {
   fprintf(f,
-          "ghostlock %s — 单文件开箱即用\n"
+          "oxf-an00-onefile %s — 单文件开箱即用\n"
           "\n"
           "提权 / 命令:\n"
-          "  ghostlock                   提权后进入交互式 root shell\n"
-          "  ghostlock -c 'id'           提权后以 root 执行一条命令\n"
-          "  ghostlock -f <脚本>         提权后以 root 执行脚本\n"
-          "  ghostlock --exploit-only    只提权，不起 shell\n"
-          "  ghostlock --no-exploit      已有中继时直接进 shell\n"
-          "  ghostlock --status          只检查 root 中继\n"
+          "  oxf-an00-onefile                   提权后进入交互式 root shell\n"
+          "  oxf-an00-onefile -c 'id'           提权后以 root 执行一条命令\n"
+          "  oxf-an00-onefile -f <脚本>         提权后以 root 执行脚本\n"
+          "  oxf-an00-onefile --exploit-only    只提权，不起 shell\n"
+          "  oxf-an00-onefile --no-exploit      已有中继时直接进 shell\n"
+          "  oxf-an00-onefile --status          只检查 root 中继\n"
           "多模式:\n"
-          "  ghostlock 0                 状态（root / Magisk / 模块 / Zygisk）\n"
-          "  ghostlock 1                 root shell\n"
-          "  ghostlock 2 [zip]           Magisk 接管 root（可带本地模块 zip）\n"
-          "  ghostlock 3                 软重启（只重启框架）\n"
-          "  ghostlock 4                 启动已安装模块（Zygisk/LSPosed 生效）\n"
-          "  ghostlock check             环境自检\n"
-          "  ghostlock 0                 查看完整状态（等价 status）\n"
+          "  oxf-an00-onefile 0                 状态（root / Magisk / 模块 / Zygisk）\n"
+          "  oxf-an00-onefile 1                 root shell\n"
+          "  oxf-an00-onefile 2 [zip]           Magisk 接管 root（可带本地模块 zip）\n"
+          "  oxf-an00-onefile 3                 软重启（只重启框架）\n"
+          "  oxf-an00-onefile 4                 启动已安装模块（Zygisk/LSPosed 生效）\n"
+          "  oxf-an00-onefile check             环境自检\n"
           "其它:\n"
-          "  ghostlock --help | --version\n"
+          "  oxf-an00-onefile --help | --version\n"
           "\n"
           "说明:\n"
           "  · 首次运行会自解压载荷到 " BASE "/（约 6 MB，毫秒级）\n"
@@ -191,7 +190,7 @@ int main(int argc, char **argv) {
     return 0;
   }
   if (argc >= 2 && strcmp(argv[1], "--version") == 0) {
-    printf("ghostlock %s\n", VERSION);
+    printf("oxf-an00-onefile %s\n", VERSION);
     return 0;
   }
 
