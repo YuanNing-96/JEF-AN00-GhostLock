@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # =============================================================================
-# ghostlock.sh — OXF-AN00 (HONOR V30 / Kirin 990 4G / 5.10.43) 多模式入口
+# ghostlock.sh — JEF-AN00 / OXF-AN00 (AN00 / 5.10.43) 多模式入口
 #
 #   boot        0) 状态：本 boot 是否已接管 root / Magisk / 模块状态
 #   功能 1      root shell —— 提权后拿一个 root shell（hu -c / 交互）
@@ -52,7 +52,7 @@ warn() { log "[!] $*"; }
 
 log ""
 hr
-log "  ghostlock.sh — OXF-AN00  $(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"
+log "  ghostlock.sh — AN00 (JEF/OXF)  $(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null)"
 log "  (空行、纯注释均会被忽略；日志: $LOG)"
 hr
 
@@ -211,7 +211,7 @@ selfcheck() {
   ck "busybox ($MAGISK_DIR/busybox)" test -x "$MAGISK_DIR/busybox"
   ck "magisk   ($MAGISK_DIR/magisk)" test -f "$MAGISK_DIR/magisk"
   ck "magiskboot/magiskinit" test -f "$MAGISK_DIR/magiskboot"
-  ck "设备型号 OXF-AN00/HWOXF" sh -c '[ "$(getprop ro.product.device)" = "HWOXF" ] || [ "$(getprop ro.product.model)" = "OXF-AN00" ]'
+  ck "设备型号 JEF-AN00/HWJEF 或 OXF-AN00/HWOXF" sh -c '[ "$(getprop ro.product.device)" = "HWJEF" ] || [ "$(getprop ro.product.model)" = "JEF-AN00" ] || [ "$(getprop ro.product.device)" = "HWOXF" ] || [ "$(getprop ro.product.model)" = "OXF-AN00" ]'
   ck "内核 5.10.43" sh -c 'uname -r | grep -q "^5\.10\.43"'
   ck "adb shell 身份 shell(2000)" sh -c '[ "$(id -u)" = "2000" ]'
   [ "$_bad" -eq 0 ] && log "  全部通过" || warn "$_bad 项未通过"
@@ -439,7 +439,7 @@ start_modules() {
 # ---------------------------------------------------------------- 菜单 ------
 usage() {
   cat <<EOF
-ghostlock.sh — OXF-AN00 多模式入口
+ghostlock.sh — AN00 (JEF-AN00 / OXF-AN00) 多模式入口
 
   sh $0            交互菜单
   sh $0 0          状态
@@ -459,7 +459,7 @@ EOF
 
 menu() {
   while :; do
-    printf '\n======== ghostlock.sh / OXF-AN00 ========\n'
+    printf '\n======== ghostlock.sh / AN00 (JEF/OXF) ========\n'
     printf '  1) root shell\n'
     printf '  2) Magisk 接管 root\n'
     printf '  3) 软重启（只重启框架，内核不重启）\n'

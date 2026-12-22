@@ -212,6 +212,17 @@ def main():
             continue
         end, lst = r
         markers = names_sane(raw, end, num)
+        if not markers:
+            # 5.10 / Huawei 的部分 build 在 names 与 markers 之间按 8/16 字节对齐；
+            # 例如 JEF-AN00 的 names 结束于 ...bcb，markers 实际在 ...bd0。
+            for align in (8, 16, 32):
+                e2 = end + ((align - end % align) % align)
+                if e2 == end:
+                    continue
+                markers = names_sane(raw, e2, num)
+                if markers:
+                    end = e2
+                    break
         if markers:
             names_ok = (start, end, lst, markers)
             break

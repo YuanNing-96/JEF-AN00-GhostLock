@@ -1,5 +1,5 @@
 /*
- * ghostlock — OXF-AN00 单文件提权入口
+ * ghostlock — GhostLock 单文件提权入口
  *
  *   adb push ghostlock /data/local/tmp/ && adb shell /data/local/tmp/ghostlock
  *
@@ -36,6 +36,8 @@
 #include <time.h>
 #include <unistd.h>
 
+#include "target.h"
+
 extern const unsigned char gl_cve_start[];
 extern const unsigned char gl_cve_end[];
 extern const unsigned char gl_hu_start[];
@@ -46,7 +48,7 @@ extern const unsigned char gl_hu_end[];
 #define HU_PATH EXTRACT_DIR "/hu"
 #define POISON_PATH "/data/local/tmp/.cve_miscfops_poison"
 #define HU_SOCK "wlz_hu_v3"
-#define VERSION "1.0 (OXF-AN00 / 5.10.43 / 4.2.0.125)"
+#define VERSION "1.0 (" GHOSTLOCK_VERSION_STRING ")"
 
 /* 与 docs/实测记录.md 里那条手工命令逐字一致 */
 static const char *K_ENV[][2] = {

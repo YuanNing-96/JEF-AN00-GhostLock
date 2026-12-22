@@ -1,4 +1,20 @@
-# OXF-AN00 GhostLock 适配包
+# JEF-AN00 / OXF-AN00 GhostLock 适配包
+
+> **JEF-AN00 已加入本仓库**：华为 nova 7 5G / Kirin 985 / HarmonyOS 4.2.0.121 / Linux 5.10.43。
+> 已实测临时 root + Magisk live，详见 **[docs/JEF-AN00.md](docs/JEF-AN00.md)**。
+>
+> 本仓库提供 JEF-AN00 构建入口；原 OXF-AN00 target 保留。
+> 快速构建：
+>
+> ```bash
+> bash apply_port.sh /path/to/IonStack-EBG JEF-AN00
+> cd /path/to/IonStack-EBG/lion-port
+> NDK=/path/to/android-ndk-r30 bash build_jef_an00.sh
+> ```
+>
+> 快速使用：`adb push repro/bin/ghostlock /data/local/tmp/ghostlock && adb shell chmod 755 /data/local/tmp/ghostlock && adb shell /data/local/tmp/ghostlock -c id`
+>
+> 以下保留原 OXF-AN00 说明，作为上游参考。
 
 > **HONOR V30（OXF-AN00）· Kirin 990 4G · HarmonyOS 4.2.x · Linux 5.10.43 · aarch64**
 > 基于 [IonStack-EBG](https://github.com/WM-BT/IonStack-EBG)（EBG-AN00 实现）

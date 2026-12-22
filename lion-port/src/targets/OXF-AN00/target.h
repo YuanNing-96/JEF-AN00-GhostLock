@@ -24,6 +24,7 @@
  */
 
 #define BUILD_VARIANT_LABEL "oxf_an00_kirin990_v5.10-43_4.2"
+#define GHOSTLOCK_VERSION_STRING "OXF-AN00 / 5.10.43 / 4.2.0.125"
 #ifndef BUILD_FINGERPRINT
 /* 仅用于日志；本机型实际指纹请用 `getprop ro.build.fingerprint` 覆盖 */
 #define BUILD_FINGERPRINT                                                  \

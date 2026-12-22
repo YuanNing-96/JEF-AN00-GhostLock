@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # =============================================================================
-# apply_port.sh —— 把 OXF-AN00 的 target 注入 IonStack-EBG 源码树
+# apply_port.sh —— 把 AN00 target 注入 IonStack-EBG 源码树
 #
 # 本仓库**自带完整的 target 实现**（从 EBG-AN00 拷来并改好），直接覆盖即可，
 # 不像只发头文件的移植包那样还要先复制 EBG-AN00 骨架。
 #
 # 用法:
-#   bash apply_port.sh /path/to/IonStack-EBG
+#   bash apply_port.sh /path/to/IonStack-EBG [JEF-AN00|OXF-AN00]
 #   bash apply_port.sh            # 省略参数则尝试 $PWD/../IonStack-EBG
 # =============================================================================
 set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
-SRC="$HERE/lion-port/src/targets/OXF-AN00"
-T=OXF-AN00
+T="${2:-JEF-AN00}"
+case "$T" in
+  JEF-AN00|OXF-AN00) ;;
+  *) echo "!! 未知 target: $T（可选: JEF-AN00 / OXF-AN00）" >&2; exit 2 ;;
+esac
+SRC="$HERE/lion-port/src/targets/$T"
 
 UPSTREAM="${1:-}"
 if [ -z "$UPSTREAM" ]; then
@@ -49,6 +53,8 @@ EOF
 # 3) 构建脚本 + 工具
 echo "[3/4] 安装 build_oxf_an00.sh / tools/"
 cp -f "$HERE/lion-port/build_oxf_an00.sh" "$UPSTREAM/lion-port/build_oxf_an00.sh"
+[ -f "$HERE/lion-port/build_jef_an00.sh" ] && \
+  cp -f "$HERE/lion-port/build_jef_an00.sh" "$UPSTREAM/lion-port/build_jef_an00.sh"
 mkdir -p "$UPSTREAM/tools"
 for f in "$HERE"/tools/*; do
   b="$(basename "$f")"
@@ -64,6 +70,13 @@ for f in "$HERE"/repro/*; do
   case "$b" in bin|logs|*.bak*) continue ;; esac
   [ -e "$UPSTREAM/repro/$b" ] || cp -a "$f" "$UPSTREAM/repro/$b"
 done
+[ -f "$HERE/docs/JEF-AN00.md" ] && {
+  mkdir -p "$UPSTREAM/docs"
+  cp -f "$HERE/docs/JEF-AN00.md" "$UPSTREAM/docs/JEF-AN00.md"
+}
+
+VTOOL="$UPSTREAM/tools/verify_offsets.py"
+[ "$T" = "JEF-AN00" ] && VTOOL="$UPSTREAM/tools/verify_offsets_jef.py"
 
 cat <<EOF
 
@@ -71,14 +84,14 @@ cat <<EOF
 
 接下来:
   cd "$UPSTREAM/lion-port"
-  NDK=/path/to/android-ndk bash build_oxf_an00.sh
+  NDK=/path/to/android-ndk bash build_jef_an00.sh   # 或 TARGET=OXF-AN00 bash build_oxf_an00.sh
 
 产物:
-  build/$T/bin/{cve-2026-43499, cve-exp64, hu}
+  build/$T/bin/{cve-2026-43499, cve-exp64, hu, ghostlock}
   以及 $UPSTREAM/repro/bin/ 下的同名副本
 
 上机前自检:
-  python "$UPSTREAM/tools/verify_offsets.py" \\
+  python "$VTOOL" \\
       --target-h "src/targets/$T/target.h" \\
       --binary "build/$T/bin/cve-2026-43499"
 
@@ -87,6 +100,9 @@ cat <<EOF
   python tools/derive_offsets.py --symbols out/symbols.json --raw out/kernel.raw \\
       --target-h lion-port/src/targets/$T/target.h
 
-然后:
-  cd "$UPSTREAM/repro" && bash run_oxf_an00.sh 2
+上机:
+  adb push "$UPSTREAM/repro/bin/ghostlock" /data/local/tmp/ghostlock
+  adb shell chmod 755 /data/local/tmp/ghostlock
+  adb shell /data/local/tmp/ghostlock -c id
+  详细步骤与 Magisk live 见 docs/JEF-AN00.md（JEF）或上游 README（OXF）
 EOF

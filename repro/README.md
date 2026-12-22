@@ -1,5 +1,10 @@
 # repro/ — 一键复现（OXF-AN00）
 
+> **JEF-AN00 说明**：本目录的脚本沿用上游 OXF-AN00 流程；
+> JEF 的构建、上机与 Magisk live 步骤请优先看 **[../docs/JEF-AN00.md](../docs/JEF-AN00.md)**。
+> `repro/bin/` 现在是 JEF-AN00 预编译四件套；`ghostlock` 单文件入口可直接
+> 按 `docs/JEF-AN00.md` 使用。QEMU/一键脚本中的 OXF 命名保留作上游参考。
+
 ## 多模式脚本 ghostlock.sh
 
 ```bash

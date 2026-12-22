@@ -133,8 +133,9 @@ CC_PY="$CC"
 if command -v cygpath >/dev/null 2>&1; then
   CC_PY="$(cygpath -m "$CC")"
 fi
+if [ "$T" = "JEF-AN00" ]; then VMSG=verify_offsets_jef.py; else VMSG=verify_offsets.py; fi
 echo "自检（推荐）:"
-echo "  $PY ../tools/verify_offsets.py --target-h src/targets/$T/target.h \\"
+echo "  $PY ../tools/$VMSG --target-h src/targets/$T/target.h \\"
 echo "      --clang \"$CC_PY\" --build-dir . --binary \"$OUT/cve-2026-43499\" --binary \"$OUT/ghostlock\""
 echo "  $PY ../tools/check_ghostlock_blobs.py ../repro/bin"
 echo "注意：exp64 已 .incbin 进 cve-2026-43499，改 exp64 后必须重跑本脚本。"
@@ -145,7 +146,9 @@ if [ -f ../tools/check_ghostlock_blobs.py ]; then
 fi
 if [ -f ../tools/verify_offsets.py ]; then
   echo "[verify] 偏移/预处理/二进制自检:"
-  "$PY" ../tools/verify_offsets.py --target-h "src/targets/$T/target.h" \
+  VT="../tools/verify_offsets.py"
+  [ "$T" = "JEF-AN00" ] && VT="../tools/verify_offsets_jef.py"
+  "$PY" "$VT" --target-h "src/targets/$T/target.h" --target "$T" \
     --clang "$CC_PY" --build-dir . \
     --binary "$OUT/cve-2026-43499" --binary "$OUT/ghostlock" || exit 1
 fi
