@@ -184,7 +184,9 @@ adbd 的 streamed install 路径有过 system_server 崩溃的历史，建议用
   的兼容性待进一步验证。`getenforce` 仍显示 `Enforcing` 属预期。
 * 当前 root relay 只接受 uid 0 或 2000 连接（`SO_PEERCRED`）；普通 App 不能直接
   驱动 relay。App 级 root 需 Magisk live（或未来的 KernelSU LKM 专用模块）。
-* `repro/ghostlock.sh 3` 的软重启（只重启框架）由 OXF 代码提供；JEF 尚未实测。
+* `repro/ghostlock.sh 3` 软重启（只重启框架）已实测：2026-12-23 03:08，
+  `uptime` 3805s → 3809s 连续；surfaceflinger/zygote/system_server 换新 PID，
+  系统回到桌面；root relay、Magisk 31.1、`su -c id` 均保留。
 * 真重启持久化在当前锁定 bootloader 上无软件路径；KernelSU 非 LKM、标准 Magisk、
   APatch 均需要刷 boot/内核，不可行；官方 KernelSU LKM 为 GKI 模块，不兼容 JEF。
 * 第一次上机失败的原因已修复：OXF target 中仍有硬编码的
@@ -212,3 +214,6 @@ adbd 的 streamed install 路径有过 system_server 崩溃的历史，建议用
   `CAPTURE_BLACKOUT_CONTENT` 拒绝，root 截图成功。
 * Magisk live 31.1 安装成功、`magiskd` 运行、`su -c id` 成功。
 * 管理器官网 APK 安装成功；`Magisk-v31.1.apk` 未随仓库分发。
+* 03:08 软重启实测：`adb shell sh /data/local/tmp/ghostlock.sh 3` 输出
+  `uptime: 3805s -> 3809s ✓ 是软重启（内核没重启）`，`root 中继: 仍在`，
+  `Magisk: 31.1:MAGISK:R / magiskd 运行中`；随后 `mCurrentFocus` 回到桌面。
